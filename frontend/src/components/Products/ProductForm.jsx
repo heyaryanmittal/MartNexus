@@ -25,6 +25,21 @@ const GST_SLABS = [
   { value: '28', label: '28% GST' },
 ];
 
+const DEFAULT_FORM_VALUES = {
+  name: '',
+  sku: '',
+  categoryId: '',
+  description: '',
+  sellingPrice: '0',
+  costPrice: '0',
+  stock: '0',
+  reorderLevel: '5',
+  quantityType: 'PIECES',
+  gstRate: '18',
+  barcode: '',
+  isActive: true,
+};
+
 const productSchema = z.object({
   name: z.string().min(1, 'Product name is required'),
   sku: z.string().optional(),
@@ -49,27 +64,14 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
 
   const form = useForm({
     resolver: zodResolver(productSchema),
-    defaultValues: {
-      name: '',
-      sku: '',
-      categoryId: '',
-      description: '',
-      sellingPrice: '0',
-      costPrice: '0',
-      stock: '0',
-      reorderLevel: '5',
-      quantityType: 'PIECES',
-      gstRate: '18',
-      barcode: '',
-      isActive: true,
-    },
+    defaultValues: DEFAULT_FORM_VALUES,
   });
 
   useEffect(() => {
     if (productId && open) {
       loadProduct();
-    } else if (!open) {
-      form.reset();
+    } else {
+      form.reset(DEFAULT_FORM_VALUES);
     }
   }, [productId, open]);
 
@@ -101,7 +103,7 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
   const loadProduct = async () => {
     const product = await getProduct(productId);
     if (product) {
-      const rawGst = product.gstRate !== undefined && product.gstRate !== null ? String(product.gstRate) : '18';
+      const rawGst = product.gstRate !== undefined && product.gstRate !== null ? String(Number(product.gstRate)) : '18';
       const validGst = GST_SLABS.some(s => s.value === rawGst) ? rawGst : '18';
       form.reset({
         name: product.name,
@@ -205,7 +207,7 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
                         <Plus className="h-3 w-3 mr-1" /> Add New
                       </Button>
                     </div>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={String(field.value ?? '18')}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select a category" />
@@ -225,7 +227,7 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
                 <FormField control={form.control} name="quantityType" render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-sm font-semibold">Quantity Type *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={String(field.value ?? '18')}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select type" />
@@ -246,7 +248,7 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
                 <FormField control={form.control} name="gstRate" render={({ field }) => (
                   <FormItem>
                     <FormLabel className="text-sm font-semibold">GST Slab (%) *</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={String(field.value ?? '18')}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder="Select GST slab" />

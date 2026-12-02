@@ -43,7 +43,7 @@ export function Cart({ items, onUpdateQuantity, onRemove, onClear, subtotal, cus
                       ₹{item.originalPrice.toFixed(2)}
                     </div>)}
                   <div className="text-xs text-muted-foreground mb-0.5">
-                    ₹{item.price.toFixed(2)} each
+                    ₹{item.price.toFixed(2)} each · GST {item.gstRate ?? 18}%
                     {item.hasCustomPrice && (<Tag className="inline h-3 w-3 ml-1 text-green-600"/>)}
                   </div>
                   <div className="font-bold text-sm">

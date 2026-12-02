@@ -21,7 +21,7 @@ export function useProducts() {
                 const cPrice = parseFloat(rawCostPrice) || 0;
 
                 const stockQty = parseFloat(product.stock) || 0;
-                const rLevel = parseFloat(product.reorderLevel) || parseFloat(product.reorder_level) || 5;
+                const rLevel = parseFloat(product.reorderLevel ?? product.reorder_level ?? 5);
                 const gstRate = product.gstRate !== undefined && product.gstRate !== null ? Number(product.gstRate) : 18;
                 const activeStatus = product.isActive !== undefined ? product.isActive : (product.is_active !== undefined ? product.is_active : true);
 

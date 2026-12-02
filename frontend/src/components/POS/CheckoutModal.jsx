@@ -36,10 +36,14 @@ export function CheckoutModal({ open, onClose, cartItems, subtotal, customer, on
   });
 
   
-  const tax = cartItems.reduce((sum, item) => {
+  const gstByRate = cartItems.reduce((acc, item) => {
     const rate = item.gstRate !== undefined && item.gstRate !== null ? Number(item.gstRate) : 18;
-    return sum + (item.price * item.quantity * rate) / 100;
-  }, 0);
+    const itemTax = (item.price * item.quantity * rate) / 100;
+    acc[rate] = (acc[rate] || 0) + itemTax;
+    return acc;
+  }, {});
+  const gstRatesUsed = Object.keys(gstByRate).map(Number).sort((a, b) => a - b);
+  const tax = Object.values(gstByRate).reduce((sum, val) => sum + val, 0);
   const total = subtotal + tax;
   const onSubmit = async (data) => {
     if (cartItems.length === 0)
@@ -118,9 +122,21 @@ export function CheckoutModal({ open, onClose, cartItems, subtotal, customer, on
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-sm font-medium">
-                <span>GST:</span>
+                <span>
+                  {gstRatesUsed.length === 1 ? `GST (${gstRatesUsed[0]}%):` : 'GST:'}
+                </span>
                 <span>₹{tax.toFixed(2)}</span>
               </div>
+              {gstRatesUsed.length > 1 && (
+                <div className="pl-3 space-y-1 text-xs text-muted-foreground">
+                  {gstRatesUsed.map((rate) => (
+                    <div key={rate} className="flex justify-between">
+                      <span>GST @ {rate}%</span>
+                      <span>₹{gstByRate[rate].toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <Separator className="my-3" />
               <div className="flex justify-between items-center font-bold text-xl pt-2">
