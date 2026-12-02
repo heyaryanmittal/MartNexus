@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,12 +13,9 @@ export default function Products() {
   const [selectedProductId, setSelectedProductId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const { products, loading, fetchProducts, deleteProduct } = useProducts();
+  const { products, loading, deleteProduct } = useProducts();
   const { categories } = useCategories();
   const { toast } = useToast();
-  useEffect(() => {
-    fetchProducts();
-  }, []);
   const handleEdit = (productId) => {
     setSelectedProductId(productId);
     setIsFormOpen(true);
@@ -30,7 +27,6 @@ export default function Products() {
         title: "Success",
         description: "Product deleted successfully",
       });
-      fetchProducts();
     }
     catch (error) {
       toast({
@@ -43,18 +39,19 @@ export default function Products() {
   const handleFormSuccess = () => {
     setIsFormOpen(false);
     setSelectedProductId(null);
-    fetchProducts();
   };
-  const filteredProducts = products.filter(product => {
-    const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (product.sku && product.sku.toLowerCase().includes(searchQuery.toLowerCase()));
+  const filteredProducts = useMemo(() => {
+    const query = searchQuery.toLowerCase();
+    return products.filter(product => {
+      const matchesSearch = product.name.toLowerCase().includes(query) ||
+        (product.sku && product.sku.toLowerCase().includes(query));
 
-    
-    const prodCatId = product.categoryId || product.category_id;
-    const matchesCategory = categoryFilter === 'all' || prodCatId === categoryFilter;
+      const prodCatId = product.categoryId || product.category_id;
+      const matchesCategory = categoryFilter === 'all' || prodCatId === categoryFilter;
 
-    return matchesSearch && matchesCategory;
-  });
+      return matchesSearch && matchesCategory;
+    });
+  }, [products, searchQuery, categoryFilter]);
   return (<div className="space-y-4 sm:space-y-6 pb-4">
     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
       <div>

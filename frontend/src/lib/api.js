@@ -1,4 +1,10 @@
 import axios from 'axios';
+import { queryClient } from './queryClient';
+
+let unauthorizedHandler = null;
+export const setUnauthorizedHandler = (handler) => {
+    unauthorizedHandler = handler;
+};
 
 const getBaseUrl = () => {
     let url = import.meta.env.VITE_API_URL || 'http://localhost:5000';
@@ -37,6 +43,12 @@ api.interceptors.response.use(
     (error) => {
         if (error.response && (error.response.status === 401 || error.response.status === 403)) {
             sessionStorage.removeItem('token');
+            sessionStorage.removeItem('activeShop');
+            localStorage.removeItem('activeShop');
+            queryClient.clear();
+            if (unauthorizedHandler) {
+                unauthorizedHandler();
+            }
 
             if (!window.location.pathname.startsWith('/auth')) {
                 window.location.href = '/auth';

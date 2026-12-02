@@ -56,6 +56,7 @@ model Product {
   description    String?
   isActive       Boolean         @default(true)
   reorderLevel   Float           @default(5)
+  gstRate        Float           @default(18)
   sku            String?
   quantityType   QuantityType    @default(PIECES)
   billItems      BillItem[]
@@ -159,6 +160,7 @@ model Bill {
   @@index([customerId])
   @@index([createdAt])
   @@index([billNumber])
+  @@index([shopId, status, createdAt])
 }
 
 model BillItem {
@@ -168,6 +170,7 @@ model BillItem {
   quantity  Float
   taxAmount Decimal @db.Decimal(10, 2)
   price     Decimal @db.Decimal(10, 2)
+  gstRate   Float   @default(18)
   bill      Bill    @relation(fields: [billId], references: [id], onDelete: Cascade)
   product   Product @relation(fields: [productId], references: [id])
 
@@ -187,6 +190,8 @@ model Backup {
   errorMessage String?
   createdAt    DateTime     @default(now())
   completedAt  DateTime?
+
+  @@index([shopId])
 }
 
 model NotificationLog {
@@ -202,6 +207,9 @@ model NotificationLog {
   metadata     String?
   sentAt       DateTime?
   createdAt    DateTime           @default(now())
+
+  @@index([shopId])
+  @@index([userId])
 }
 
 model Supplier {
@@ -318,6 +326,7 @@ enum NotificationType {
   OTP_VERIFICATION
   WELCOME_EMAIL
   PASSWORD_RESET
+  PASSWORD_CHANGE
   GENERAL
 }
 
@@ -338,6 +347,8 @@ model AuditLog {
   new_values Json?
   created_at DateTime @default(now())
 
+  @@index([user_id])
+  @@index([created_at])
   @@map("audit_logs")
 }
 

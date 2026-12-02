@@ -19,6 +19,10 @@ export default defineConfig(() => ({
             output: {
                 manualChunks(id) {
                     if (id.includes('node_modules')) {
+                        if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+                        if (id.includes('jspdf')) return 'vendor-pdf';
+                        if (id.includes('xlsx')) return 'vendor-xlsx';
+                        if (id.includes('html5-qrcode')) return 'vendor-scanner';
                         return 'vendor';
                     }
                 },

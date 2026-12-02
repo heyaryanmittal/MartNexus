@@ -31,9 +31,23 @@ export const deleteShop = createAsyncThunk('shops/deleteShop', async (id, { reje
 
 const getPersistedActiveShop = () => {
     try {
-        return JSON.parse(localStorage.getItem('activeShop'));
+        const raw = sessionStorage.getItem('activeShop');
+        return raw ? JSON.parse(raw) : null;
     } catch (e) {
         return null;
+    }
+};
+
+const persistActiveShop = (shop) => {
+    try {
+        localStorage.removeItem('activeShop');
+        if (shop) {
+            sessionStorage.setItem('activeShop', JSON.stringify(shop));
+        } else {
+            sessionStorage.removeItem('activeShop');
+        }
+    } catch (e) {
+        // Ignore storage errors
     }
 };
 
@@ -50,12 +64,14 @@ const shopSlice = createSlice({
     reducers: {
         setActiveShop: (state, action) => {
             state.activeShop = action.payload;
-            localStorage.setItem('activeShop', JSON.stringify(action.payload));
+            persistActiveShop(action.payload);
         },
         clearShops: (state) => {
             state.shops = [];
             state.activeShop = null;
-            localStorage.removeItem('activeShop');
+            state.loading = false;
+            state.error = null;
+            persistActiveShop(null);
         }
     },
     extraReducers: (builder) => {
@@ -74,17 +90,18 @@ const shopSlice = createSlice({
                     const exists = action.payload.find(s => s.id === state.activeShop.id);
                     if (exists) {
                         state.activeShop = exists; 
-                        localStorage.setItem('activeShop', JSON.stringify(exists));
+                        persistActiveShop(exists);
                     } else {
                         
                         state.activeShop = action.payload.length > 0 ? action.payload[0] : null;
-                        if (state.activeShop) localStorage.setItem('activeShop', JSON.stringify(state.activeShop));
-                        else localStorage.removeItem('activeShop');
+                        persistActiveShop(state.activeShop);
                     }
                 } else if (action.payload.length > 0) {
                     
                     state.activeShop = action.payload[0];
-                    localStorage.setItem('activeShop', JSON.stringify(state.activeShop));
+                    persistActiveShop(state.activeShop);
+                } else {
+                    persistActiveShop(null);
                 }
             })
             .addCase(fetchShops.rejected, (state, action) => {
@@ -94,7 +111,8 @@ const shopSlice = createSlice({
             
             .addCase(createShop.fulfilled, (state, action) => {
                 state.shops.push(action.payload);
-                state.activeShop = action.payload; 
+                state.activeShop = action.payload;
+                persistActiveShop(action.payload);
             })
             
             .addCase(updateShop.fulfilled, (state, action) => {
@@ -103,6 +121,7 @@ const shopSlice = createSlice({
                     state.shops[index] = action.payload;
                     if (state.activeShop?.id === action.payload.id) {
                         state.activeShop = action.payload;
+                        persistActiveShop(action.payload);
                     }
                 }
             })
@@ -111,6 +130,7 @@ const shopSlice = createSlice({
                 state.shops = state.shops.filter(s => s.id !== action.payload);
                 if (state.activeShop?.id === action.payload) {
                     state.activeShop = state.shops.length > 0 ? state.shops[0] : null;
+                    persistActiveShop(state.activeShop);
                 }
             });
     },

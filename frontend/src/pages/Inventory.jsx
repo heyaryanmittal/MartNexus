@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Plus, AlertTriangle, Calendar, Bell, ClipboardCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -14,9 +14,6 @@ export default function Inventory() {
     const [isMovementFormOpen, setIsMovementFormOpen] = useState(false);
     const { products, fetchProducts } = useProducts();
     const { suggestedPOs } = useReorderAlerts();
-    useEffect(() => {
-        fetchProducts();
-    }, []);
     const lowStockProducts = products.filter((p) => p.stock <= p.reorder_level);
     const expiringProducts = products.filter((p) => {
         if (!p.expiry_date)

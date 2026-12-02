@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -7,15 +7,9 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Search, User, UserPlus, Percent, Sparkles } from 'lucide-react';
 import { useCustomers } from '@/hooks/useCustomers';
 export const CustomerSelectModal = ({ open, onClose, onSelect, selectedCustomerId, }) => {
-  const { customers, isLoading, fetchCustomers } = useCustomers();
+  const { customers, isLoading } = useCustomers();
   const [search, setSearch] = useState('');
   const [focusedSearch, setFocusedSearch] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      fetchCustomers();
-    }
-  }, [open, fetchCustomers]);
 
   const filteredCustomers = (customers || []).filter((c) => {
     const isActive = c.isActive ?? c.is_active ?? true;

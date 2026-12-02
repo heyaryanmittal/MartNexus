@@ -88,7 +88,7 @@ router.post('/verify-otp', async (req, res) => {
             message: 'Account verified successfully',
             token,
             userId: updatedUser.id,
-            name: updatedUser.email.split('@')[0],
+            name: updatedUser.name || updatedUser.email.split('@')[0],
             role: updatedUser.role
         });
     } catch (error) {
@@ -138,7 +138,7 @@ router.post('/login', async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '24h' }
         );
-        res.json({ token, userId: user.id, name: user.email.split('@')[0], role: user.role });
+        res.json({ token, userId: user.id, name: user.name || user.email.split('@')[0], role: user.role });
 
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -150,10 +150,10 @@ router.get('/me', require('../middleware/authMiddleware'), async (req, res) => {
     try {
         const user = await prisma.user.findUnique({
             where: { id: req.user.userId || req.user.id },
-            select: { id: true, email: true, isVerified: true, role: true, createdAt: true }
+            select: { id: true, name: true, email: true, isVerified: true, role: true, createdAt: true }
         });
         if (!user) return res.status(404).json({ message: 'User not found' });
-        res.json({ ...user, name: user.email.split('@')[0] });
+        res.json({ ...user, name: user.name || user.email.split('@')[0] });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
@@ -167,8 +167,19 @@ router.put('/update-profile', require('../middleware/authMiddleware'), async (re
             where: { id: req.user.userId || req.user.id },
             data: { name, email }
         });
-        res.json({ message: 'Profile updated successfully', user: { id: user.id, email: user.email, name: user.name } });
+        res.json({
+            message: 'Profile updated successfully',
+            user: {
+                id: user.id,
+                email: user.email,
+                name: user.name || user.email.split('@')[0],
+                role: user.role
+            }
+        });
     } catch (error) {
+        if (error.code === 'P2002') {
+            return res.status(400).json({ message: 'Email is already in use' });
+        }
         res.status(500).json({ error: error.message });
     }
 });
@@ -323,15 +334,21 @@ router.delete('/manage-users/:id/roles/:role', authenticateToken, async (req, re
 // --- Audit Logs ---
 
 router.get('/audit-logs', authenticateToken, async (req, res) => {
-    const { table_name, action, user_id, date_from, date_to, page = 1, pageSize = 50 } = req.query;
-    const where = {};
+    const { table_name, action, date_from, date_to, page = 1, pageSize = 50 } = req.query;
+    const currentUserId = req.user.userId || req.user.id;
+    const where = {
+        user_id: currentUserId
+    };
     if (table_name) where.table_name = table_name;
     if (action) where.action = action;
-    if (user_id) where.user_id = user_id;
     if (date_from || date_to) {
         where.created_at = {};
         if (date_from) where.created_at.gte = new Date(date_from);
-        if (date_to) where.created_at.lte = new Date(date_to);
+        if (date_to) {
+            const end = new Date(date_to);
+            end.setHours(23, 59, 59, 999);
+            where.created_at.lte = end;
+        }
     }
     try {
         const [logs, count] = await Promise.all([
@@ -381,7 +398,9 @@ router.get('/audit-logs', authenticateToken, async (req, res) => {
 
 router.get('/audit-logs-tables', authenticateToken, async (req, res) => {
     try {
+        const currentUserId = req.user.userId || req.user.id;
         const tables = await prisma.auditLog.findMany({
+            where: { user_id: currentUserId },
             select: { table_name: true },
             distinct: ['table_name']
         });

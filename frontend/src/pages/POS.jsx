@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import api from '@/lib/api';
 import { ShoppingCart, User, X, Percent, Package } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,40 +19,77 @@ export default function POS() {
   const [isCustomerSelectOpen, setIsCustomerSelectOpen] = useState(false);
   const [completedSale, setCompletedSale] = useState(null);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [customerPricing, setCustomerPricing] = useState([]);
   const [activeTab, setActiveTab] = useState('products');
   const { products, fetchProducts } = useProducts();
-  const { customers, isLoading, fetchCustomers } = useCustomers(); 
+  const { customers } = useCustomers();
 
   useEffect(() => {
-    fetchProducts();
-    fetchCustomers();
-  }, [fetchProducts, fetchCustomers]); 
+    let cancelled = false;
+    if (selectedCustomer?.id) {
+      api.get(`/customers/${selectedCustomer.id}/pricing`)
+        .then(({ data }) => {
+          if (!cancelled) setCustomerPricing(data || []);
+        })
+        .catch(() => {
+          if (!cancelled) setCustomerPricing([]);
+        });
+    } else {
+      setCustomerPricing([]);
+    }
+    return () => { cancelled = true; };
+  }, [selectedCustomer?.id]);
 
-  
   const getEffectivePrice = useCallback((product) => {
-    
-    const finalPrice = product.price || product.sellingPrice || product.selling_price || 0;
-    return { price: finalPrice, hasCustomPrice: false };
-  }, []);
+    const basePrice = Number(product.price ?? product.sellingPrice ?? product.selling_price ?? 0);
+    if (!selectedCustomer) {
+      return { price: basePrice, hasCustomPrice: false };
+    }
 
-  
+    const specific = customerPricing.find(cp => cp.productId === product.id);
+    if (specific) {
+      if (specific.customPrice !== null && specific.customPrice !== undefined && Number(specific.customPrice) > 0) {
+        return { price: Number(specific.customPrice), hasCustomPrice: Number(specific.customPrice) !== basePrice };
+      }
+      const disc = Number(specific.discountPercentage || 0);
+      if (disc > 0) {
+        return { price: basePrice * (1 - disc / 100), hasCustomPrice: true };
+      }
+    }
+
+    const defaultDisc = Number(selectedCustomer.discountPercentage ?? selectedCustomer.discount_percentage ?? 0);
+    if (defaultDisc > 0) {
+      return { price: basePrice * (1 - defaultDisc / 100), hasCustomPrice: true };
+    }
+
+    return { price: basePrice, hasCustomPrice: false };
+  }, [selectedCustomer, customerPricing]);
+
   useEffect(() => {
-    if (cartItems.length > 0) {
-      setCartItems(prevItems => prevItems.map(item => {
+    setCartItems(prevItems => {
+      if (prevItems.length === 0) return prevItems;
+      return prevItems.map(item => {
         const product = products.find(p => p.id === item.productId);
         if (!product) return item;
-
-        
-        return item;
-      }));
-    }
-  }, [getEffectivePrice, cartItems.length, products]);
+        const { price, hasCustomPrice } = getEffectivePrice(product);
+        const gstRate = product.gstRate !== undefined && product.gstRate !== null ? Number(product.gstRate) : (item.gstRate ?? 18);
+        return {
+          ...item,
+          price,
+          originalPrice: Number(product.price ?? product.sellingPrice ?? item.originalPrice ?? 0),
+          gstRate,
+          hasCustomPrice,
+        };
+      });
+    });
+  }, [getEffectivePrice, products]);
   const addToCart = (productId) => {
     const product = products.find(p => p.id === productId);
-    if (!product || !product.is_active)
+    if (!product || !(product.isActive ?? product.is_active))
       return;
     const existingItem = cartItems.find(item => item.productId === productId);
     const { price, hasCustomPrice } = getEffectivePrice(product);
+    const gstRate = product.gstRate !== undefined && product.gstRate !== null ? Number(product.gstRate) : 18;
     if (existingItem) {
       if (existingItem.quantity >= product.stock) {
         return;
@@ -69,7 +107,8 @@ export default function POS() {
         sku: product.sku,
         barcode: product.barcode,
         price,
-        originalPrice: product.price,
+        originalPrice: Number(product.price ?? product.sellingPrice ?? 0),
+        gstRate,
         quantity: 1,
         stock: product.stock,
         hasCustomPrice,
@@ -155,9 +194,9 @@ export default function POS() {
                   </div>
                   <div>
                     <div className="font-semibold text-base">{selectedCustomer.name}</div>
-                    {Number(selectedCustomer.discount_percentage) > 0 && (<Badge variant="secondary" className="mt-1">
+                    {Number(selectedCustomer.discountPercentage ?? selectedCustomer.discount_percentage ?? 0) > 0 && (<Badge variant="secondary" className="mt-1">
                       <Percent className="h-3 w-3 mr-1" />
-                      {selectedCustomer.discount_percentage}% discount
+                      {selectedCustomer.discountPercentage ?? selectedCustomer.discount_percentage}% discount
                     </Badge>)}
                   </div>
                 </div>
@@ -210,9 +249,9 @@ export default function POS() {
             </div>
             <div>
               <div className="font-semibold text-base">{selectedCustomer.name}</div>
-              {Number(selectedCustomer.discount_percentage) > 0 && (<Badge variant="secondary" className="mt-1">
+              {Number(selectedCustomer.discountPercentage ?? selectedCustomer.discount_percentage ?? 0) > 0 && (<Badge variant="secondary" className="mt-1">
                 <Percent className="h-3 w-3 mr-1" />
-                {selectedCustomer.discount_percentage}% discount
+                {selectedCustomer.discountPercentage ?? selectedCustomer.discount_percentage}% discount
               </Badge>)}
             </div>
           </div>

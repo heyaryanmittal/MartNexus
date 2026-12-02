@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -24,15 +24,10 @@ const movementSchema = z.object({
     notes: z.string().optional(),
 });
 export function StockMovementForm({ open, onClose, onSuccess }) {
-    const { products, fetchProducts } = useProducts();
+    const { products } = useProducts();
     const { createMovement } = useStockMovements();
     const { toast } = useToast();
     const [scannerOpen, setScannerOpen] = useState(false);
-    useEffect(() => {
-        if (open) {
-            fetchProducts();
-        }
-    }, [open]);
     const form = useForm({
         resolver: zodResolver(movementSchema),
         defaultValues: {
@@ -60,7 +55,7 @@ export function StockMovementForm({ open, onClose, onSuccess }) {
             await createMovement({
                 product_id: data.product_id,
                 movement_type: data.movement_type,
-                quantity: parseInt(data.quantity),
+                quantity: parseFloat(data.quantity),
                 batch_number: data.batch_number || null,
                 expiry_date: data.expiry_date || null,
                 reference_number: data.reference_number || null,
@@ -135,7 +130,7 @@ export function StockMovementForm({ open, onClose, onSuccess }) {
             <FormField control={form.control} name="quantity" render={({ field }) => (<FormItem>
                   <FormLabel>Quantity</FormLabel>
                   <FormControl>
-                    <Input {...field} type="number" placeholder="Enter quantity"/>
+                    <Input {...field} type="number" step="0.01" placeholder="Enter quantity"/>
                   </FormControl>
                   <FormMessage />
                 </FormItem>)}/>

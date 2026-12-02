@@ -4,11 +4,24 @@ const emailService = require('../utils/emailService');
 
 async function getNotificationLogs(req, res) {
     const { shopId, type, status, limit = 50, offset = 0 } = req.query;
+    const userId = req.user.userId || req.user.id;
 
     try {
         const whereClause = {};
 
-        if (shopId) whereClause.shopId = shopId;
+        if (shopId) {
+            whereClause.shopId = shopId;
+        } else {
+            const userShops = await prisma.shop.findMany({
+                where: { ownerId: userId },
+                select: { id: true }
+            });
+            const shopIds = userShops.map(s => s.id);
+            whereClause.OR = [
+                { userId },
+                ...(shopIds.length > 0 ? [{ shopId: { in: shopIds } }] : [])
+            ];
+        }
         if (type) whereClause.type = type;
         if (status) whereClause.status = status;
 
@@ -45,11 +58,24 @@ async function getNotificationLogs(req, res) {
 
 async function getNotificationStats(req, res) {
     const { shopId, startDate, endDate } = req.query;
+    const userId = req.user.userId || req.user.id;
 
     try {
         const whereClause = {};
 
-        if (shopId) whereClause.shopId = shopId;
+        if (shopId) {
+            whereClause.shopId = shopId;
+        } else {
+            const userShops = await prisma.shop.findMany({
+                where: { ownerId: userId },
+                select: { id: true }
+            });
+            const shopIds = userShops.map(s => s.id);
+            whereClause.OR = [
+                { userId },
+                ...(shopIds.length > 0 ? [{ shopId: { in: shopIds } }] : [])
+            ];
+        }
         if (startDate || endDate) {
             whereClause.createdAt = {};
             if (startDate) whereClause.createdAt.gte = new Date(startDate);

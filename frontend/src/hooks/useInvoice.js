@@ -4,7 +4,7 @@ import { useSales } from './useSales';
 
 export function useInvoice() {
   const { toast } = useToast();
-  const { createSale, fetchSales, loading: isLoading } = useSales();
+  const { createSale, refetch, loading: isLoading } = useSales();
 
   
   const saveInvoice = useCallback(async (saleData) => {
@@ -20,40 +20,40 @@ export function useInvoice() {
   
   const getInvoices = useCallback(async () => {
     try {
-      const invoices = await fetchSales();
-      return invoices;
+      const result = await refetch();
+      return result?.data || [];
     } catch (error) {
       console.error('Error fetching invoices:', error);
       return [];
     }
-  }, [fetchSales]);
+  }, [refetch]);
 
   
   const getInvoiceById = useCallback(async (invoiceId) => {
     try {
-      const invoices = await fetchSales();
+      const invoices = await getInvoices();
       return invoices.find(invoice => invoice.id === invoiceId);
     } catch (error) {
       console.error('Error fetching invoice:', error);
       return null;
     }
-  }, [fetchSales]);
+  }, [getInvoices]);
 
   
   const getInvoiceByBillNumber = useCallback(async (billNumber) => {
     try {
-      const invoices = await fetchSales();
+      const invoices = await getInvoices();
       return invoices.find(invoice => invoice.billNumber === billNumber);
     } catch (error) {
       console.error('Error fetching invoice:', error);
       return null;
     }
-  }, [fetchSales]);
+  }, [getInvoices]);
 
   
   const getInvoiceStats = useCallback(async () => {
     try {
-      const invoices = await fetchSales();
+      const invoices = await getInvoices();
       const totalRevenue = invoices.reduce((sum, invoice) => sum + Number(invoice.totalAmount), 0);
       const totalGST = invoices.reduce((sum, invoice) => sum + Number(invoice.taxAmount), 0);
       const totalInvoices = invoices.length;
@@ -81,7 +81,7 @@ export function useInvoice() {
         todayInvoices: 0
       };
     }
-  }, [fetchSales]);
+  }, [getInvoices]);
 
   return {
     isLoading,

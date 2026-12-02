@@ -15,7 +15,8 @@ import { useDispatch } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import { logout } from "@/store/slices/authSlice";
-import { fetchShops, setActiveShop } from "@/store/slices/shopSlice";
+import { fetchShops, setActiveShop, clearShops } from "@/store/slices/shopSlice";
+import { queryClient } from "@/lib/queryClient";
 import { useEffect, useState } from "react";
 import { CreateShopModal } from "@/components/Shops/CreateShopModal";
 
@@ -28,13 +29,17 @@ export function TopBar() {
   const [createShopOpen, setCreateShopOpen] = useState(false);
 
   useEffect(() => {
-    if (user) {
+    if (user?.id) {
       dispatch(fetchShops());
     }
-  }, [dispatch, user]);
+  }, [dispatch, user?.id]);
 
   const handleLogout = () => {
     sessionStorage.removeItem('token');
+    sessionStorage.removeItem('activeShop');
+    localStorage.removeItem('activeShop');
+    queryClient.clear();
+    dispatch(clearShops());
     dispatch(logout());
     navigate("/auth");
   };

@@ -1,6 +1,11 @@
 const cron = require('node-cron');
 const prisma = require('../utils/prismaClient');
 const emailService = require('../utils/emailService');
+const {
+    createFullDatabaseBackup,
+    saveBackupToFile,
+    cleanupOldBackups
+} = require('../utils/backupUtils');
 
 
 async function performAutomaticBackup() {

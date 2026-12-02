@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useDispatch } from "react-redux";
 import { useAppSelector } from "@/store/hooks";
-import { fetchShops, deleteShop, updateShop } from "@/store/slices/shopSlice";
+import { deleteShop, updateShop } from "@/store/slices/shopSlice";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,10 +29,6 @@ export default function MyShops() {
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [shopToDelete, setShopToDelete] = useState(null);
     const [formData, setFormData] = useState({ name: "", address: "", mobile: "", gstin: "" });
-
-    useEffect(() => {
-        dispatch(fetchShops());
-    }, [dispatch]);
 
     const handleDelete = (shop) => {
         setShopToDelete(shop);

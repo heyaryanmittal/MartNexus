@@ -42,11 +42,20 @@ export function GSTInvoice({ open, onClose, sale, shopDetails }) {
   const shop = shopDetails || defaultShopDetails;
 
   
-  const calculateGST = (amount, rate = 0.18) => {
-    const cgst = amount * rate / 2;
-    const sgst = amount * rate / 2;
-    const igst = amount * rate;
-    return { cgst, sgst, igst, total: cgst + sgst };
+  const getItemGST = (item, itemSubtotal) => {
+    const gstRate = item.gstRate !== undefined && item.gstRate !== null
+      ? Number(item.gstRate)
+      : (item.product?.gstRate !== undefined && item.product?.gstRate !== null ? Number(item.product.gstRate) : 18);
+    const totalTax = item.taxAmount !== undefined && item.taxAmount !== null
+      ? Number(item.taxAmount)
+      : (itemSubtotal * gstRate) / 100;
+    return {
+      gstRate,
+      cgst: totalTax / 2,
+      sgst: totalTax / 2,
+      igst: totalTax,
+      total: totalTax,
+    };
   };
 
   const handlePrint = () => {
@@ -134,10 +143,10 @@ export function GSTInvoice({ open, onClose, sale, shopDetails }) {
         const unitPrice = Number(item.price || item.unit_price || 0);
         const quantity = Number(item.quantity || 0);
         const subtotal = unitPrice * quantity;
-        const gst = calculateGST(subtotal);
+        const gst = getItemGST(item, subtotal);
 
         return [
-          productName,
+          `${productName} (${gst.gstRate}%)`,
           quantity.toString(),
           `₹${unitPrice.toFixed(2)}`,
           `₹${subtotal.toFixed(2)}`,
@@ -165,14 +174,14 @@ export function GSTInvoice({ open, onClose, sale, shopDetails }) {
       const total = Number(sale.totalAmount);
 
       yPosition = addText(`Subtotal: ₹${subtotal.toFixed(2)}`, pageWidth - 60, yPosition, 10);
-      yPosition = addText(`GST (18%): ₹${taxAmount.toFixed(2)}`, pageWidth - 60, yPosition, 10);
+      yPosition = addText(`GST: ₹${taxAmount.toFixed(2)}`, pageWidth - 60, yPosition, 10);
       yPosition = addText(`Total: ₹${total.toFixed(2)}`, pageWidth - 60, yPosition, 12, true);
       yPosition += 15;
 
       
       yPosition = addText('GST Summary:', margin, yPosition, 11, true);
-      yPosition = addText(`CGST (9%): ₹${(taxAmount / 2).toFixed(2)}`, margin, yPosition, 10);
-      yPosition = addText(`SGST (9%): ₹${(taxAmount / 2).toFixed(2)}`, margin, yPosition, 10);
+      yPosition = addText(`CGST: ₹${(taxAmount / 2).toFixed(2)}`, margin, yPosition, 10);
+      yPosition = addText(`SGST: ₹${(taxAmount / 2).toFixed(2)}`, margin, yPosition, 10);
       yPosition = addText(`Total GST: ₹${taxAmount.toFixed(2)}`, margin, yPosition, 10);
 
       
@@ -292,11 +301,14 @@ export function GSTInvoice({ open, onClose, sale, shopDetails }) {
                       const unitPrice = Number(item.price || item.unit_price || 0);
                       const quantity = Number(item.quantity || 0);
                       const itemSubtotal = unitPrice * quantity;
-                      const itemGST = calculateGST(itemSubtotal);
+                      const itemGST = getItemGST(item, itemSubtotal);
 
                       return (
                         <tr key={index} className="border-b">
-                          <td className="p-2">{productName}</td>
+                          <td className="p-2">
+                            {productName}
+                            <span className="ml-1.5 text-xs text-muted-foreground">({itemGST.gstRate}% GST)</span>
+                          </td>
                           <td className="text-center p-2">{quantity}</td>
                           <td className="text-right p-2">₹{unitPrice.toFixed(2)}</td>
                           <td className="text-right p-2">₹{itemSubtotal.toFixed(2)}</td>
@@ -319,11 +331,11 @@ export function GSTInvoice({ open, onClose, sale, shopDetails }) {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <div className="flex justify-between">
-                    <span>CGST (9%):</span>
+                    <span>CGST:</span>
                     <span>₹{gstBreakdown.cgst.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>SGST (9%):</span>
+                    <span>SGST:</span>
                     <span>₹{gstBreakdown.sgst.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between font-semibold">

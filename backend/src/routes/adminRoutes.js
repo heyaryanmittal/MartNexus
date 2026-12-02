@@ -88,16 +88,22 @@ router.delete('/users/:id/roles/:role', authenticateToken, async (req, res) => {
 // --- Audit Logs ---
 
 router.get('/audit-logs', authenticateToken, async (req, res) => {
-    const { table_name, action, user_id, date_from, date_to, page = 1, pageSize = 50 } = req.query;
-    
-    const where = {};
+    const { table_name, action, date_from, date_to, page = 1, pageSize = 50 } = req.query;
+    const currentUserId = req.user.userId || req.user.id;
+
+    const where = {
+        user_id: currentUserId
+    };
     if (table_name) where.table_name = table_name;
     if (action) where.action = action;
-    if (user_id) where.user_id = user_id;
     if (date_from || date_to) {
         where.created_at = {};
         if (date_from) where.created_at.gte = new Date(date_from);
-        if (date_to) where.created_at.lte = new Date(date_to);
+        if (date_to) {
+            const end = new Date(date_to);
+            end.setHours(23, 59, 59, 999);
+            where.created_at.lte = end;
+        }
     }
 
     try {
@@ -159,7 +165,9 @@ router.get('/audit-logs', authenticateToken, async (req, res) => {
 
 router.get('/audit-logs/tables', authenticateToken, async (req, res) => {
     try {
+        const currentUserId = req.user.userId || req.user.id;
         const tables = await prisma.auditLog.findMany({
+            where: { user_id: currentUserId },
             select: { table_name: true },
             distinct: ['table_name']
         });

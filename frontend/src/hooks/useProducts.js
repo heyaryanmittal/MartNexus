@@ -22,6 +22,7 @@ export function useProducts() {
 
                 const stockQty = parseFloat(product.stock) || 0;
                 const rLevel = parseFloat(product.reorderLevel) || parseFloat(product.reorder_level) || 5;
+                const gstRate = product.gstRate !== undefined && product.gstRate !== null ? Number(product.gstRate) : 18;
                 const activeStatus = product.isActive !== undefined ? product.isActive : (product.is_active !== undefined ? product.is_active : true);
 
                 return {
@@ -33,6 +34,7 @@ export function useProducts() {
                     stock: stockQty,
                     reorderLevel: rLevel,
                     reorder_level: rLevel,
+                    gstRate,
                     isActive: activeStatus,
                     is_active: activeStatus
                 };
@@ -41,19 +43,25 @@ export function useProducts() {
         enabled: !!activeShop?.id,
     });
 
+    const invalidateProductDependents = () => {
+        queryClient.invalidateQueries({ queryKey: ['products', activeShop?.id] });
+        queryClient.invalidateQueries({ queryKey: ['dashboard', activeShop?.id] });
+        queryClient.invalidateQueries({ queryKey: ['reorder-alerts', activeShop?.id] });
+    };
+
     const createMutation = useMutation({
         mutationFn: (productData) => api.post('/products', { ...productData, shopId: activeShop.id }),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['products', activeShop?.id] }),
+        onSuccess: invalidateProductDependents,
     });
 
     const updateMutation = useMutation({
         mutationFn: ({ id, productData }) => api.put(`/products/${id}`, productData),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['products', activeShop?.id] }),
+        onSuccess: invalidateProductDependents,
     });
 
     const deleteMutation = useMutation({
         mutationFn: (id) => api.delete(`/products/${id}`),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['products', activeShop?.id] }),
+        onSuccess: invalidateProductDependents,
     });
 
     const getProduct = useCallback(async (id) => {

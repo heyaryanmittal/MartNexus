@@ -9,19 +9,18 @@ import { useCustomerPricing } from '@/hooks/useCustomers';
 import { useProducts } from '@/hooks/useProducts';
 export const CustomerPricingModal = ({ customer, onClose }) => {
   const { pricing, upsertPricing, deletePricing } = useCustomerPricing(customer?.id || null);
-  const { products, fetchProducts } = useProducts();
+  const { products } = useProducts();
   const [selectedProduct, setSelectedProduct] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [discountPercentage, setDiscountPercentage] = useState('0');
   useEffect(() => {
     if (customer) {
-      fetchProducts();
       setSelectedProduct('');
       setCustomPrice('');
       setDiscountPercentage('0');
     }
   }, [customer]);
-  const existingProductIds = pricing.map((p) => p.product_id);
+  const existingProductIds = pricing.map((p) => p.productId);
   const availableProducts = products.filter((p) => !existingProductIds.includes(p.id));
   const handleAdd = () => {
     if (!customer || !selectedProduct)
@@ -91,15 +90,15 @@ export const CustomerPricingModal = ({ customer, onClose }) => {
             {pricing.map((item) => (<TableRow key={item.id}>
               <TableCell>
                 <div>
-                  <div className="font-medium">{item.products?.name}</div>
-                  <div className="text-sm text-muted-foreground">{item.products?.sku}</div>
+                  <div className="font-medium">{item.product?.name}</div>
+                  <div className="text-sm text-muted-foreground">{item.product?.sku}</div>
                 </div>
               </TableCell>
-              <TableCell>₹{Number(item.products?.price || 0).toFixed(2)}</TableCell>
+              <TableCell>₹{Number(item.product?.sellingPrice || 0).toFixed(2)}</TableCell>
               <TableCell>
-                {item.custom_price ? `₹${Number(item.custom_price).toFixed(2)}` : '-'}
+                {item.customPrice ? `₹${Number(item.customPrice).toFixed(2)}` : '-'}
               </TableCell>
-              <TableCell>{item.discount_percentage}%</TableCell>
+              <TableCell>{item.discountPercentage}%</TableCell>
               <TableCell>
                 <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)}>
                   <Trash2 className="h-4 w-4 text-destructive" />

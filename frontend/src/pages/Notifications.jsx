@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../store/useStore';
+import api from '@/lib/api';
 import { Mail, CheckCircle, XCircle, Clock, RefreshCw, Trash2, Send, BarChart3, Filter, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -28,24 +29,16 @@ const Notifications = () => {
     useEffect(() => {
         fetchNotifications();
         fetchStats();
-    }, [activeShop, filter]);
+    }, [activeShop?.id, filter]);
 
     const fetchNotifications = async () => {
         try {
-            const params = new URLSearchParams();
-            if (activeShop) params.append('shopId', activeShop.id);
-            if (filter.type) params.append('type', filter.type);
-            if (filter.status) params.append('status', filter.status);
-            params.append('limit', '50');
+            const params = { limit: 50 };
+            if (activeShop?.id) params.shopId = activeShop.id;
+            if (filter.type) params.type = filter.type;
+            if (filter.status) params.status = filter.status;
 
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const response = await fetch(`${API_BASE_URL}/notifications/logs?${params}`, {
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
-            });
-
-            const data = await response.json();
+            const { data } = await api.get('/notifications/logs', { params });
             if (data.success) {
                 setNotifications(data.notifications);
             }
@@ -56,17 +49,10 @@ const Notifications = () => {
 
     const fetchStats = async () => {
         try {
-            const params = new URLSearchParams();
-            if (activeShop) params.append('shopId', activeShop.id);
+            const params = {};
+            if (activeShop?.id) params.shopId = activeShop.id;
 
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const response = await fetch(`${API_BASE_URL}/notifications/stats?${params}`, {
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
-            });
-
-            const data = await response.json();
+            const { data } = await api.get('/notifications/stats', { params });
             if (data.success) {
                 setStats(data.stats);
             }
@@ -77,15 +63,7 @@ const Notifications = () => {
 
     const handleRetry = async (notificationId) => {
         try {
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const response = await fetch(`${API_BASE_URL}/notifications/retry/${notificationId}`, {
-                method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
-            });
-
-            const data = await response.json();
+            const { data } = await api.post(`/notifications/retry/${notificationId}`);
             if (data.success) {
                 toast.success('Notification resent successfully');
                 fetchNotifications();
@@ -94,7 +72,7 @@ const Notifications = () => {
                 toast.error(data.message || 'Failed to resend notification');
             }
         } catch (error) {
-            toast.error('Failed to resend notification');
+            toast.error(error.response?.data?.message || 'Failed to resend notification');
         }
     };
 
@@ -106,15 +84,7 @@ const Notifications = () => {
     const handleDeleteConfirm = async () => {
         if (notificationToDelete) {
             try {
-                const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-                const response = await fetch(`${API_BASE_URL}/notifications/${notificationToDelete.id}`, {
-                    method: 'DELETE',
-                    headers: {
-                        'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                    }
-                });
-
-                const data = await response.json();
+                const { data } = await api.delete(`/notifications/${notificationToDelete.id}`);
                 if (data.success) {
                     toast.success('Notification deleted');
                     fetchNotifications();
@@ -125,7 +95,7 @@ const Notifications = () => {
                 setDeleteDialogOpen(false);
                 setNotificationToDelete(null);
             } catch (error) {
-                toast.error('Failed to delete notification');
+                toast.error(error.response?.data?.message || 'Failed to delete notification');
             }
         }
     };

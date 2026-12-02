@@ -8,6 +8,7 @@ export default function VisitorLogger() {
     const logVisit = async () => {
       // 1. Prevent double-logging in this session
       if (sessionStorage.getItem('visited_logged')) return
+      sessionStorage.setItem('visited_logged', 'true')
       
       console.log('--- Logger Started ---')
 

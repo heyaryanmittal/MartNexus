@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Search, Barcode, Plus, AlertCircle, Camera, Copy } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -46,14 +46,16 @@ export function ProductSearch({ products, onAddToCart }) {
       }
     };
   }, []);
-  const filteredProducts = products.filter(product => {
-    if (!product.is_active)
-      return false;
+  const filteredProducts = useMemo(() => {
     const query = searchQuery.toLowerCase();
-    return (product.name.toLowerCase().includes(query) ||
-      product.sku.toLowerCase().includes(query) ||
-      product.barcode?.toLowerCase().includes(query));
-  });
+    return products.filter(product => {
+      if (!(product.isActive ?? product.is_active))
+        return false;
+      return (product.name.toLowerCase().includes(query) ||
+        (product.sku || '').toLowerCase().includes(query) ||
+        (product.barcode || '').toLowerCase().includes(query));
+    });
+  }, [products, searchQuery]);
   const handleBarcodeInput = (value) => {
     setSearchQuery(value);
     
@@ -144,9 +146,14 @@ export function ProductSearch({ products, onAddToCart }) {
           </div>
 
           <div className="flex justify-between items-center pt-2 border-t">
-            <span className="text-lg font-bold text-green-600 dark:text-green-400">
-              ₹{(product.price || product.sellingPrice || product.selling_price || 0).toFixed(2)}
-            </span>
+            <div>
+              <span className="text-lg font-bold text-green-600 dark:text-green-400">
+                ₹{(product.price || product.sellingPrice || product.selling_price || 0).toFixed(2)}
+              </span>
+              <span className="ml-2 text-[11px] text-muted-foreground">
+                +{product.gstRate ?? 18}% GST
+              </span>
+            </div>
             <Badge variant={product.stock > 10 ? "default" : product.stock > 0 ? "secondary" : "destructive"} className="text-xs">
               {product.stock} in stock
             </Badge>

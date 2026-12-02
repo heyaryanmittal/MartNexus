@@ -382,7 +382,11 @@ router.get('/gst', auth, async (req, res) => {
       include: {
         items: {
           include: {
-            product: true
+            product: {
+              include: {
+                category: true
+              }
+            }
           }
         }
       }
@@ -434,16 +438,22 @@ router.get('/gst', auth, async (req, res) => {
       monthData.igst += toNum(sale.igst);
       monthData.totalGST += toNum(sale.taxAmount);
       monthData.invoices += 1;
-      monthlyMap.set(monthYear, monthData);
 
       sale.items.forEach(item => {
-        
-        const gstRate = 18;
+        const gstRate = item.gstRate !== undefined && item.gstRate !== null
+          ? Number(item.gstRate)
+          : (item.product?.gstRate !== undefined && item.product?.gstRate !== null ? Number(item.product.gstRate) : 18);
         const taxable = toNum(item.price) * item.quantity;
-        const tax = (taxable * gstRate) / 100;
+        const tax = item.taxAmount !== undefined && item.taxAmount !== null
+          ? toNum(item.taxAmount)
+          : (taxable * gstRate) / 100;
 
-        
-        const categoryName = item.product.categoryId || 'Uncategorized';
+        if (gstRate === 0) {
+          gstData.summary.exemptedAmount += taxable;
+          monthData.exempted += taxable;
+        }
+
+        const categoryName = item.product?.category?.name || 'Uncategorized';
         const catData = categoryMap.get(categoryName) || {
           category: categoryName,
           taxableAmount: 0,
@@ -460,15 +470,17 @@ router.get('/gst', auth, async (req, res) => {
         catData.sgst += tax / 2;
         catData.totalGST += tax;
         catData.invoices += 1;
+        if (gstRate === 0) catData.exempted += taxable;
         categoryMap.set(categoryName, catData);
 
-        
         const rData = rateMap.get(gstRate) || { rate: gstRate, taxableAmount: 0, gstAmount: 0, invoices: 0 };
         rData.taxableAmount += taxable;
         rData.gstAmount += tax;
         rData.invoices += 1;
         rateMap.set(gstRate, rData);
       });
+
+      monthlyMap.set(monthYear, monthData);
     });
 
     gstData.monthlyBreakdown = Array.from(monthlyMap.values());

@@ -12,143 +12,40 @@ export function GSTSummaryReport({ data, loading }) {
   const [period, setPeriod] = useState('current');
   const [gstType, setGstType] = useState('all');
 
-  const mockGSTData = useMemo(() => ({
+  const emptyGSTData = useMemo(() => ({
     summary: {
-      totalTaxableAmount: 125000,
-      totalCGST: 11250,
-      totalSGST: 11250,
+      totalTaxableAmount: 0,
+      totalCGST: 0,
+      totalSGST: 0,
       totalIGST: 0,
-      totalGST: 22500,
-      exemptedAmount: 8500,
-      zeroRatedAmount: 3200,
-      totalInvoices: 156,
-      gstPercentage: 18
+      totalGST: 0,
+      exemptedAmount: 0,
+      zeroRatedAmount: 0,
+      totalInvoices: 0,
     },
-    monthlyBreakdown: [
-      {
-        month: 'Jan 2024',
-        taxableAmount: 95000,
-        cgst: 8550,
-        sgst: 8550,
-        igst: 0,
-        totalGST: 17100,
-        invoices: 98,
-        exempted: 6500,
-        zeroRated: 2800
-      },
-      {
-        month: 'Feb 2024',
-        taxableAmount: 105000,
-        cgst: 9450,
-        sgst: 9450,
-        igst: 0,
-        totalGST: 18900,
-        invoices: 112,
-        exempted: 7200,
-        zeroRated: 3000
-      },
-      {
-        month: 'Mar 2024',
-        taxableAmount: 125000,
-        cgst: 11250,
-        sgst: 11250,
-        igst: 0,
-        totalGST: 22500,
-        invoices: 156,
-        exempted: 8500,
-        zeroRated: 3200
-      }
-    ],
-    categoryGST: [
-      {
-        category: 'Grains',
-        taxableAmount: 45000,
-        cgst: 4050,
-        sgst: 4050,
-        igst: 0,
-        totalGST: 8100,
-        gstRate: 18,
-        invoices: 45,
-        exempted: 0
-      },
-      {
-        category: 'Beverages',
-        taxableAmount: 25000,
-        cgst: 2250,
-        sgst: 2250,
-        igst: 0,
-        totalGST: 4500,
-        gstRate: 18,
-        invoices: 28,
-        exempted: 2000
-      },
-      {
-        category: 'Snacks',
-        taxableAmount: 20000,
-        cgst: 1800,
-        sgst: 1800,
-        igst: 0,
-        totalGST: 3600,
-        gstRate: 18,
-        invoices: 35,
-        exempted: 1500
-      },
-      {
-        category: 'Essential Items',
-        taxableAmount: 12000,
-        cgst: 0,
-        sgst: 0,
-        igst: 0,
-        totalGST: 0,
-        gstRate: 0,
-        invoices: 18,
-        exempted: 5000
-      },
-      {
-        category: 'Spices',
-        taxableAmount: 15000,
-        cgst: 1350,
-        sgst: 1350,
-        igst: 0,
-        totalGST: 2700,
-        gstRate: 18,
-        invoices: 22,
-        exempted: 0
-      },
-      {
-        category: 'Sugar',
-        taxableAmount: 8000,
-        cgst: 720,
-        sgst: 720,
-        igst: 0,
-        totalGST: 1440,
-        gstRate: 18,
-        invoices: 8,
-        exempted: 0
-      }
-    ],
-    gstRates: [
-      { rate: 0, taxableAmount: 12000, gstAmount: 0, invoices: 18 },
-      { rate: 5, taxableAmount: 8000, gstAmount: 400, invoices: 8 },
-      { rate: 12, taxableAmount: 15000, gstAmount: 1800, invoices: 15 },
-      { rate: 18, taxableAmount: 90000, gstAmount: 16200, invoices: 115 }
-    ]
+    monthlyBreakdown: [],
+    categoryGST: [],
+    gstRates: []
   }), []);
 
-  const gstData = data || mockGSTData;
+  const gstData = data || emptyGSTData;
 
   
   const metrics = useMemo(() => {
     const { summary } = gstData;
+    const totalSupply = summary.totalTaxableAmount + summary.exemptedAmount + summary.zeroRatedAmount;
+    const months = gstData.monthlyBreakdown || [];
+    const lastIdx = months.length - 1;
+    const prevIdx = months.length - 2;
     return {
       effectiveGSTRate: summary.totalTaxableAmount > 0 ?
         (summary.totalGST / summary.totalTaxableAmount * 100) : 0,
       averageGSTPerInvoice: summary.totalInvoices > 0 ?
         (summary.totalGST / summary.totalInvoices) : 0,
-      taxablePercentage: summary.totalTaxableAmount > 0 ?
-        ((summary.totalTaxableAmount / (summary.totalTaxableAmount + summary.exemptedAmount + summary.zeroRatedAmount)) * 100) : 0,
-      monthlyGSTGrowth: gstData.monthlyBreakdown.length >= 2 ?
-        ((gstData.monthlyBreakdown[2].totalGST - gstData.monthlyBreakdown[1].totalGST) / gstData.monthlyBreakdown[1].totalGST * 100) : 0
+      taxablePercentage: totalSupply > 0 ?
+        ((summary.totalTaxableAmount / totalSupply) * 100) : 0,
+      monthlyGSTGrowth: months.length >= 2 && months[prevIdx].totalGST > 0 ?
+        ((months[lastIdx].totalGST - months[prevIdx].totalGST) / months[prevIdx].totalGST * 100) : 0
     };
   }, [gstData]);
 
@@ -387,7 +284,7 @@ Generated on: ${format(new Date(), 'dd MMM yyyy HH:mm:ss')}
                   <span className="text-sm font-medium">CGST</span>
                   <span className="text-sm font-bold">₹{gstData.summary.totalCGST.toFixed(2)}</span>
                 </div>
-                <Progress value={(gstData.summary.totalCGST / gstData.summary.totalGST) * 100} className="h-2" />
+                <Progress value={gstData.summary.totalGST > 0 ? (gstData.summary.totalCGST / gstData.summary.totalGST) * 100 : 0} className="h-2" />
               </div>
             </CardContent>
           </Card>
@@ -399,7 +296,7 @@ Generated on: ${format(new Date(), 'dd MMM yyyy HH:mm:ss')}
                   <span className="text-sm font-medium">SGST</span>
                   <span className="text-sm font-bold">₹{gstData.summary.totalSGST.toFixed(2)}</span>
                 </div>
-                <Progress value={(gstData.summary.totalSGST / gstData.summary.totalGST) * 100} className="h-2" />
+                <Progress value={gstData.summary.totalGST > 0 ? (gstData.summary.totalSGST / gstData.summary.totalGST) * 100 : 0} className="h-2" />
               </div>
             </CardContent>
           </Card>
@@ -411,7 +308,7 @@ Generated on: ${format(new Date(), 'dd MMM yyyy HH:mm:ss')}
                   <span className="text-sm font-medium">IGST</span>
                   <span className="text-sm font-bold">₹{gstData.summary.totalIGST.toFixed(2)}</span>
                 </div>
-                <Progress value={(gstData.summary.totalIGST / gstData.summary.totalGST) * 100} className="h-2" />
+                <Progress value={gstData.summary.totalGST > 0 ? (gstData.summary.totalIGST / gstData.summary.totalGST) * 100 : 0} className="h-2" />
               </div>
             </CardContent>
           </Card>
@@ -499,11 +396,11 @@ Generated on: ${format(new Date(), 'dd MMM yyyy HH:mm:ss')}
                       <td className="text-center p-3">
                         <div className="flex items-center justify-center">
                           <Progress
-                            value={(rate.taxableAmount / gstData.summary.totalTaxableAmount) * 100}
+                            value={gstData.summary.totalTaxableAmount > 0 ? (rate.taxableAmount / gstData.summary.totalTaxableAmount) * 100 : 0}
                             className="w-16 h-2 mr-2"
                           />
                           <span className="text-sm">
-                            {((rate.taxableAmount / gstData.summary.totalTaxableAmount) * 100).toFixed(1)}%
+                            {gstData.summary.totalTaxableAmount > 0 ? ((rate.taxableAmount / gstData.summary.totalTaxableAmount) * 100).toFixed(1) : '0.0'}%
                           </span>
                         </div>
                       </td>

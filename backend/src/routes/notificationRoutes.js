@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authenticateToken = require('../middleware/authMiddleware');
 const {
     getNotificationLogs,
     getNotificationStats,
@@ -8,6 +9,7 @@ const {
     clearOldNotifications
 } = require('../controllers/notificationController');
 
+router.use(authenticateToken);
 
 router.get('/logs', getNotificationLogs);
 

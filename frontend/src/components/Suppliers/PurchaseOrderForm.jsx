@@ -26,7 +26,7 @@ export function PurchaseOrderForm({ open, suppliers, onClose, onSuccess }) {
   const [supplierProducts, setSupplierProducts] = useState([]);
 
   const { createPurchaseOrder, fetchSupplierProducts } = useSuppliers();
-  const { products, fetchProducts } = useProducts();
+  const { products } = useProducts();
 
   const form = useForm({
     resolver: zodResolver(poSchema),
@@ -38,12 +38,6 @@ export function PurchaseOrderForm({ open, suppliers, onClose, onSuccess }) {
   });
 
   const selectedSupplierId = form.watch('supplier_id');
-
-  useEffect(() => {
-    if (open) {
-      fetchProducts();
-    }
-  }, [open]);
 
   useEffect(() => {
     if (selectedSupplierId) {
@@ -100,8 +94,7 @@ export function PurchaseOrderForm({ open, suppliers, onClose, onSuccess }) {
   };
 
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
-  const tax = subtotal * 0.1;
-  const total = subtotal + tax;
+  const total = subtotal;
 
   const onSubmit = async (data) => {
     let finalItems = [...items];
@@ -212,9 +205,15 @@ export function PurchaseOrderForm({ open, suppliers, onClose, onSuccess }) {
                           {sp.product.name} ({sp.product.sku})
                         </SelectItem>
                       ))
+                    ) : products.length > 0 ? (
+                      products.map((product) => (
+                        <SelectItem key={product.id} value={product.id}>
+                          {product.name} ({product.sku || 'No SKU'})
+                        </SelectItem>
+                      ))
                     ) : (
                       <div className="p-2 text-sm text-muted-foreground text-center">
-                        {selectedSupplierId ? "No linked products found" : "Select supplier first"}
+                        No products available
                       </div>
                     )}
                   </SelectContent>
@@ -257,14 +256,6 @@ export function PurchaseOrderForm({ open, suppliers, onClose, onSuccess }) {
                     </div>
                   ))}
                   <div className="border-t pt-2 space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Subtotal:</span>
-                      <span>₹{subtotal.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">Tax (10%):</span>
-                      <span>₹{tax.toFixed(2)}</span>
-                    </div>
                     <div className="flex justify-between font-medium">
                       <span>Total:</span>
                       <span>₹{total.toFixed(2)}</span>

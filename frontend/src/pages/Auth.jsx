@@ -5,6 +5,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Loader2, Eye, EyeOff, ArrowLeft, Mail, Lock, User, ShieldCheck, Check, X } from "lucide-react";
 import { useDispatch } from "react-redux";
 import { setUser, setSession } from "@/store/slices/authSlice";
+import { clearShops } from "@/store/slices/shopSlice";
+import { queryClient } from "@/lib/queryClient";
 import { LegalModal } from "@/components/LegalModal";
 
 /* ─────────────────────────────────────────
@@ -77,9 +79,12 @@ function LoginForm({ onSwitchToSignup }) {
     setLoading(true);
     try {
       const { data } = await api.post("/auth/login", { email, password });
+      queryClient.clear();
+      dispatch(clearShops());
+      sessionStorage.removeItem("activeShop");
+      localStorage.removeItem("activeShop");
       sessionStorage.setItem("token", data.token);
-      const user = { id: data.userId, email, name: data.name };
-      dispatch(setUser(user));
+      const user = { id: data.userId, email, name: data.name, role: data.role };
       dispatch(setSession({ user, access_token: data.token }));
       navigate("/dashboard");
     } catch (err) {
@@ -276,9 +281,12 @@ function SignupForm({ onSwitchToLogin }) {
       const { data } = await api.post("/auth/verify-otp", { email, otp });
       
       // Auto-login logic after verification
+      queryClient.clear();
+      dispatch(clearShops());
+      sessionStorage.removeItem("activeShop");
+      localStorage.removeItem("activeShop");
       sessionStorage.setItem("token", data.token);
       const user = { id: data.userId, email, name: data.name, role: data.role };
-      dispatch(setUser(user));
       dispatch(setSession({ user, access_token: data.token }));
       
       toast({ title: "Verified!", description: "Welcome to MartNexus!" });

@@ -17,6 +17,14 @@ import { Camera, Plus } from 'lucide-react';
 import { toast as sonnerToast } from 'sonner';
 import { CategoryForm } from '@/components/Categories/CategoryForm';
 
+const GST_SLABS = [
+  { value: '0', label: '0% (Exempt / Nil)' },
+  { value: '5', label: '5% GST' },
+  { value: '12', label: '12% GST' },
+  { value: '18', label: '18% GST' },
+  { value: '28', label: '28% GST' },
+];
+
 const productSchema = z.object({
   name: z.string().min(1, 'Product name is required'),
   sku: z.string().optional(),
@@ -26,7 +34,8 @@ const productSchema = z.object({
   costPrice: z.string().min(1, 'Cost price is required').refine((val) => parseFloat(val) > 0, { message: 'Cost price must be greater than 0' }),
   stock: z.string().min(1, 'Stock quantity is required').refine((val) => parseFloat(val) >= 0, { message: 'Stock must be 0 or greater' }),
   reorderLevel: z.string().min(1, 'Reorder level is required').refine((val) => parseFloat(val) >= 0, { message: 'Reorder level must be 0 or greater' }),
-  quantityType: z.enum(['PIECES', 'KG', 'LITERS']), 
+  quantityType: z.enum(['PIECES', 'KG', 'LITERS']),
+  gstRate: z.enum(['0', '5', '12', '18', '28']),
   barcode: z.string().optional(),
   isActive: z.boolean(),
 });
@@ -49,16 +58,14 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
       costPrice: '0',
       stock: '0',
       reorderLevel: '5',
-      quantityType: 'PIECES', 
+      quantityType: 'PIECES',
+      gstRate: '18',
       barcode: '',
       isActive: true,
     },
   });
 
   useEffect(() => {
-    if (open) {
-      fetchCategories(); 
-    }
     if (productId && open) {
       loadProduct();
     } else if (!open) {
@@ -66,18 +73,16 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
     }
   }, [productId, open]);
 
-  
+  const watchedName = form.watch('name');
+  const watchedCategoryId = form.watch('categoryId');
+
   useEffect(() => {
-    if (!productId) {
-      const name = form.watch('name');
-      const categoryId = form.watch('categoryId');
-      if (name) {
-        const category = categories.find(c => c.id === categoryId);
-        const generatedSku = generateSKU(name, category?.name);
-        form.setValue('sku', generatedSku);
-      }
+    if (!productId && open && watchedName) {
+      const category = categories.find(c => c.id === watchedCategoryId);
+      const generatedSku = generateSKU(watchedName, category?.name);
+      form.setValue('sku', generatedSku);
     }
-  }, [form.watch('name'), form.watch('categoryId'), productId, categories]);
+  }, [watchedName, watchedCategoryId, productId, open, categories]);
 
   const generateSKU = (productName, categoryName) => {
     const categoryPrefix = categoryName ? categoryName.substring(0, 3).toUpperCase() : 'GEN';
@@ -96,16 +101,19 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
   const loadProduct = async () => {
     const product = await getProduct(productId);
     if (product) {
+      const rawGst = product.gstRate !== undefined && product.gstRate !== null ? String(product.gstRate) : '18';
+      const validGst = GST_SLABS.some(s => s.value === rawGst) ? rawGst : '18';
       form.reset({
         name: product.name,
         sku: product.sku || '',
         categoryId: product.categoryId || '',
         description: product.description || '',
-        sellingPrice: (product.sellingPrice || 0).toString(),
-        costPrice: (product.costPrice || 0).toString(),
-        stock: (product.stock || 0).toString(),
-        reorderLevel: (product.reorderLevel || 5).toString(),
+        sellingPrice: (product.sellingPrice ?? 0).toString(),
+        costPrice: (product.costPrice ?? 0).toString(),
+        stock: (product.stock ?? 0).toString(),
+        reorderLevel: (product.reorderLevel ?? 5).toString(),
         quantityType: product.quantityType || 'PIECES',
+        gstRate: validGst,
         barcode: product.barcode || '',
         isActive: product.isActive,
       });
@@ -130,6 +138,7 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
         stock: parseFloat(data.stock),
         reorderLevel: parseFloat(data.reorderLevel),
         quantityType: data.quantityType,
+        gstRate: parseFloat(data.gstRate),
         barcode: data.barcode || null,
         isActive: data.isActive,
       };
@@ -226,6 +235,29 @@ export function ProductForm({ open, onClose, productId, onSuccess }) {
                         <SelectItem value="PIECES">Pieces (Pcs)</SelectItem>
                         <SelectItem value="KG">Kilograms (Kg)</SelectItem>
                         <SelectItem value="LITERS">Liters (L)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <FormField control={form.control} name="gstRate" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-sm font-semibold">GST Slab (%) *</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select GST slab" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {GST_SLABS.map((slab) => (
+                          <SelectItem key={slab.value} value={slab.value}>
+                            {slab.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />

@@ -91,7 +91,7 @@ export default function Profile() {
     } catch (error) {
       toast({
         title: "Error",
-        description: error.message || "Failed to change password",
+        description: error.response?.data?.message || error.message || "Failed to change password",
         variant: "destructive",
       });
     }

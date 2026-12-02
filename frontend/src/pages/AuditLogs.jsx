@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { format } from 'date-fns';
 import { History, Filter, ChevronLeft, ChevronRight, Eye, RefreshCw } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -13,7 +13,6 @@ import { useAuditLogs } from '@/hooks/useAuditLogs';
 import { toast } from 'sonner';
 
 export default function AuditLogs() {
-  const [tableNames, setTableNames] = useState([]);
   const [selectedLog, setSelectedLog] = useState(null);
   const [page, setPage] = useState(1);
   const pageSize = 50;
@@ -23,7 +22,7 @@ export default function AuditLogs() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
-  const { logs, loading, totalCount, getTableNames, refetch } = useAuditLogs({
+  const { logs, tableNames, loading, totalCount, refetch } = useAuditLogs({
     table_name: tableFilter || undefined,
     action: actionFilter || undefined,
     date_from: dateFrom || undefined,
@@ -39,10 +38,6 @@ export default function AuditLogs() {
       toast.error('Failed to refresh audit logs');
     }
   };
-
-  useEffect(() => {
-    getTableNames().then(setTableNames);
-  }, [getTableNames]);
   const getActionBadge = (action) => {
     switch (action) {
       case 'INSERT':
@@ -112,7 +107,7 @@ export default function AuditLogs() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <Select value={tableFilter || '__all__'} onValueChange={(val) => setTableFilter(val === '__all__' ? '' : val)}>
+            <Select value={tableFilter || '__all__'} onValueChange={(val) => { setTableFilter(val === '__all__' ? '' : val); setPage(1); }}>
               <SelectTrigger>
                 <SelectValue placeholder="All Tables" />
               </SelectTrigger>
@@ -124,7 +119,7 @@ export default function AuditLogs() {
               </SelectContent>
             </Select>
 
-            <Select value={actionFilter || '__all__'} onValueChange={(val) => setActionFilter(val === '__all__' ? '' : val)}>
+            <Select value={actionFilter || '__all__'} onValueChange={(val) => { setActionFilter(val === '__all__' ? '' : val); setPage(1); }}>
               <SelectTrigger>
                 <SelectValue placeholder="All Actions" />
               </SelectTrigger>
@@ -136,9 +131,9 @@ export default function AuditLogs() {
               </SelectContent>
             </Select>
 
-            <Input type="date" placeholder="From date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            <Input type="date" placeholder="From date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
 
-            <Input type="date" placeholder="To date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+            <Input type="date" placeholder="To date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
           </div>
         </CardContent>
       </Card>

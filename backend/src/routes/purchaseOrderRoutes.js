@@ -74,58 +74,68 @@ router.post('/', authenticateToken, async (req, res) => {
 router.patch('/:id/status', authenticateToken, async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
+    const userId = req.user.userId || req.user.id;
 
     try {
-        const existingPo = await prisma.purchaseOrder.findUnique({ where: { id } });
-        if (!existingPo) return res.status(404).json({ message: 'Purchase Order not found' });
-
-        const po = await prisma.purchaseOrder.update({
-            where: { id },
-            data: { status }
-        });
-
-        await prisma.auditLog.create({
-            data: {
-                table_name: 'PurchaseOrder',
-                action: 'UPDATE',
-                user_id: req.user.userId,
-                record_id: id,
-                old_values: existingPo,
-                new_values: po
-            }
-        });
-
-        
-        if (status === 'RECEIVED') {
-            const poWithItems = await prisma.purchaseOrder.findUnique({
+        const po = await prisma.$transaction(async (tx) => {
+            const existingPo = await tx.purchaseOrder.findUnique({
                 where: { id },
                 include: { items: true }
             });
-
-            for (const item of poWithItems.items) {
-                await prisma.product.update({
-                    where: { id: item.productId },
-                    data: {
-                        stock: { increment: item.quantity },
-                        costPrice: item.costPrice
-                    }
-                });
-
-                
-                await prisma.stockMovement.create({
-                    data: {
-                        productId: item.productId,
-                        quantity: item.quantity,
-                        type: 'IN',
-                        referenceNumber: poWithItems.id,
-                        notes: `Received from Purchase Order ${poWithItems.id}`
-                    }
-                });
+            if (!existingPo) {
+                const notFound = new Error('Purchase Order not found');
+                notFound.statusCode = 404;
+                throw notFound;
             }
-        }
+
+            const updatedPo = await tx.purchaseOrder.update({
+                where: { id },
+                data: { status }
+            });
+
+            await tx.auditLog.create({
+                data: {
+                    table_name: 'PurchaseOrder',
+                    action: 'UPDATE',
+                    user_id: userId,
+                    record_id: id,
+                    old_values: existingPo,
+                    new_values: updatedPo
+                }
+            });
+
+            if (status === 'RECEIVED' && existingPo.status !== 'RECEIVED') {
+                await Promise.all(
+                    existingPo.items.flatMap((item) => [
+                        tx.product.update({
+                            where: { id: item.productId },
+                            data: {
+                                stock: { increment: item.quantity },
+                                costPrice: item.costPrice
+                            }
+                        }),
+                        tx.stockMovement.create({
+                            data: {
+                                productId: item.productId,
+                                quantity: item.quantity,
+                                type: 'IN',
+                                referenceNumber: existingPo.id,
+                                notes: `Received from Purchase Order ${existingPo.id}`,
+                                createdBy: userId
+                            }
+                        })
+                    ])
+                );
+            }
+
+            return updatedPo;
+        });
 
         res.json(po);
     } catch (error) {
+        if (error.statusCode === 404) {
+            return res.status(404).json({ message: error.message });
+        }
         res.status(500).json({ error: error.message });
     }
 });

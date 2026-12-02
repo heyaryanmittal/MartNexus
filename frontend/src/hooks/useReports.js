@@ -1,21 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import api from '@/lib/api';
 
 export function useReports(startDate, endDate) {
-    const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
     const activeShop = useSelector((state) => state.shops.activeShop);
 
-    useEffect(() => {
-        if (activeShop?.id) {
-            fetchReportData();
-        }
-    }, [startDate, endDate, activeShop?.id]);
-
-    const fetchReportData = async () => {
-        setLoading(true);
-        try {
+    const { data = null, isLoading: loading, refetch } = useQuery({
+        queryKey: ['reports', activeShop?.id, startDate, endDate],
+        queryFn: async () => {
             const [salesRes, stockRes, profitRes, gstRes] = await Promise.all([
                 api.get('/reports/sales', { params: { shopId: activeShop.id, startDate, endDate } }),
                 api.get('/reports/stock', { params: { shopId: activeShop.id } }),
@@ -23,8 +15,7 @@ export function useReports(startDate, endDate) {
                 api.get('/reports/gst', { params: { shopId: activeShop.id, startDate, endDate } })
             ]);
 
-            
-            setData({
+            return {
                 ...salesRes.data,
                 ...profitRes.data,
                 ...gstRes.data,
@@ -35,18 +26,11 @@ export function useReports(startDate, endDate) {
                 },
                 stockData: stockRes.data.stockData,
                 stockSummary: stockRes.data.summary
-            });
-        }
-        catch (error) {
-            console.error('Error fetching report data:', error);
-            setData(null);
-        }
-        finally {
-            setLoading(false);
-        }
-    };
+            };
+        },
+        enabled: !!activeShop?.id,
+    });
 
-
-    return { data, loading };
+    return { data, loading, refetch };
 }
 

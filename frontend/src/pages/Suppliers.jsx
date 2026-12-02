@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Plus, ShoppingCart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,11 +12,10 @@ export default function Suppliers() {
     const [isPOFormOpen, setIsPOFormOpen] = useState(false);
     const [editingSupplierId, setEditingSupplierId] = useState(null);
     const { suppliers, purchaseOrders, fetchSuppliers, fetchPurchaseOrders } = useSuppliers();
-    useEffect(() => {
-        fetchSuppliers();
-        fetchPurchaseOrders();
-    }, []);
-    const pendingPOs = purchaseOrders.filter(po => po.status === 'pending' || po.status === 'draft');
+    const pendingPOs = purchaseOrders.filter(po => {
+        const status = (po.status || '').toUpperCase();
+        return status === 'PENDING' || status === 'DRAFT';
+    });
     return (<div className="space-y-4 sm:space-y-6 pb-4">
       {}
       <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4">

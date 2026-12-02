@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +15,7 @@ import { useShop } from '@/hooks/useShop';
 import { format } from 'date-fns';
 
 export function InvoiceManager() {
+  const { id: routeInvoiceId } = useParams();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
@@ -21,6 +23,16 @@ export function InvoiceManager() {
   const { toast } = useToast();
 
   const { shop } = useShop();
+
+  useEffect(() => {
+    if (routeInvoiceId && invoices?.length > 0) {
+      const matched = invoices.find(inv => inv.id === routeInvoiceId);
+      if (matched) {
+        setSelectedInvoice(matched);
+        setIsInvoiceModalOpen(true);
+      }
+    }
+  }, [routeInvoiceId, invoices]);
 
   const shopDetails = shop ? {
     name: shop.name,

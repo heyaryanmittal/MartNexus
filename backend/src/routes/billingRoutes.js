@@ -35,7 +35,7 @@ router.post('/', authenticateToken, async (req, res) => {
             }
         }
 
-        const result = await prisma.$transaction(async (prisma) => {
+        const result = await prisma.$transaction(async (tx) => {
             let subTotal = 0;
             let totalTax = 0;
             let grandTotal = 0;
@@ -43,28 +43,33 @@ router.post('/', authenticateToken, async (req, res) => {
             let totalSgst = 0;
             let totalIgst = 0;
 
+            const productIds = [...new Set(items.map(i => i.productId))];
+            const products = await tx.product.findMany({
+                where: { id: { in: productIds } }
+            });
+            const productMap = new Map(products.map(p => [p.id, p]));
+
             const billItemsData = [];
+            const stockDecrements = new Map();
 
             for (const item of items) {
-                const product = await prisma.product.findUnique({ where: { id: item.productId } });
+                const product = productMap.get(item.productId);
                 if (!product) throw new Error(`Product ${item.productId} not found`);
-
 
                 const qty = Number(item.quantity);
                 if (isNaN(qty) || qty <= 0) throw new Error(`Invalid quantity for product ${product.name}`);
 
-
-                if (product.stock < qty) throw new Error(`Insufficient stock for ${product.name}. Available: ${product.stock}, Requested: ${qty}`);
-
-
-                await prisma.product.update({
-                    where: { id: item.productId },
-                    data: { stock: product.stock - qty }
-                });
-
+                const alreadyAllocated = stockDecrements.get(item.productId) || 0;
+                if (product.stock - alreadyAllocated < qty) {
+                    throw new Error(`Insufficient stock for ${product.name}. Available: ${product.stock - alreadyAllocated}, Requested: ${qty}`);
+                }
+                stockDecrements.set(item.productId, alreadyAllocated + qty);
 
                 const price = Number(item.price);
-                const taxRate = item.taxRate ? Number(item.taxRate) / 100 : 0.18;
+                const itemGstRate = item.taxRate !== undefined && item.taxRate !== null
+                    ? Number(item.taxRate)
+                    : (product.gstRate !== undefined && product.gstRate !== null ? Number(product.gstRate) : 18);
+                const taxRate = itemGstRate / 100;
 
                 const itemBaseTotal = price * qty;
                 const itemTax = itemBaseTotal * taxRate;
@@ -85,13 +90,22 @@ router.post('/', authenticateToken, async (req, res) => {
                     productId: item.productId,
                     quantity: qty,
                     price: price,
-                    taxAmount: itemTax
+                    taxAmount: itemTax,
+                    gstRate: itemGstRate
                 });
             }
 
+            await Promise.all(
+                Array.from(stockDecrements.entries()).map(([productId, dec]) =>
+                    tx.product.update({
+                        where: { id: productId },
+                        data: { stock: { decrement: dec } }
+                    })
+                )
+            );
 
             const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-            const count = await prisma.bill.count({ where: { shopId } });
+            const count = await tx.bill.count({ where: { shopId } });
             const billNumber = `INV-${shopStr(shopId)}-${dateStr}-${String(count + 1).padStart(4, '0')}`;
 
             function shopStr(id) {
@@ -121,7 +135,7 @@ router.post('/', authenticateToken, async (req, res) => {
                 billData.customerId = customerId;
             }
 
-            const bill = await prisma.bill.create({
+            const bill = await tx.bill.create({
                 data: billData,
                 include: {
                     items: {
@@ -132,11 +146,11 @@ router.post('/', authenticateToken, async (req, res) => {
                 }
             });
 
-            await prisma.auditLog.create({
+            await tx.auditLog.create({
                 data: {
                     table_name: 'Bill',
                     action: 'INSERT',
-                    user_id: req.user.userId,
+                    user_id: req.user.userId || req.user.id,
                     record_id: bill.id,
                     new_values: {
                         id: bill.id,
@@ -165,8 +179,8 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
     const { id } = req.params;
 
     try {
-        const result = await prisma.$transaction(async (prisma) => {
-            const bill = await prisma.bill.findUnique({
+        const result = await prisma.$transaction(async (tx) => {
+            const bill = await tx.bill.findUnique({
                 where: { id },
                 include: { items: true }
             });
@@ -174,25 +188,25 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
             if (!bill) throw new Error("Bill not found");
             if (bill.status === 'CANCELLED') throw new Error("Bill already cancelled");
 
+            await Promise.all(
+                bill.items.map((item) =>
+                    tx.product.update({
+                        where: { id: item.productId },
+                        data: { stock: { increment: item.quantity } }
+                    })
+                )
+            );
 
-            for (const item of bill.items) {
-                await prisma.product.update({
-                    where: { id: item.productId },
-                    data: { stock: { increment: item.quantity } }
-                });
-            }
-
-
-            const updatedBill = await prisma.bill.update({
+            const updatedBill = await tx.bill.update({
                 where: { id },
                 data: { status: 'CANCELLED' }
             });
 
-            await prisma.auditLog.create({
+            await tx.auditLog.create({
                 data: {
                     table_name: 'Bill',
                     action: 'UPDATE',
-                    user_id: req.user.userId,
+                    user_id: req.user.userId || req.user.id,
                     record_id: id,
                     old_values: {
                         id: bill.id,
@@ -266,7 +280,7 @@ router.get('/', authenticateToken, async (req, res) => {
             where,
             include: {
                 items: {
-                    include: { product: { select: { name: true } } }
+                    include: { product: { select: { name: true, gstRate: true } } }
                 }
             },
             orderBy: { createdAt: 'desc' },

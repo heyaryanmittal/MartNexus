@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authenticateToken = require('../middleware/authMiddleware');
 const {
     createManualBackup,
     exportInventory,
@@ -11,6 +12,7 @@ const {
     deleteBackup
 } = require('../controllers/backupController');
 
+router.use(authenticateToken);
 
 router.post('/create', createManualBackup);
 

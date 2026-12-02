@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../store/useStore';
+import api from '@/lib/api';
 import { Download, Database, FileSpreadsheet, FileText, History, Trash2, RefreshCw, Calendar, HardDrive, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -30,21 +31,37 @@ const BackupExport = () => {
     });
 
     useEffect(() => {
-        if (activeShop) {
+        if (activeShop?.id) {
             fetchBackupHistory();
+        } else {
+            setBackupHistory([]);
         }
-    }, [activeShop]);
+    }, [activeShop?.id]);
+
+    const downloadBackupFile = async (fileName) => {
+        try {
+            const response = await api.get(`/backup/download/${encodeURIComponent(fileName)}`, {
+                responseType: 'blob'
+            });
+            const url = window.URL.createObjectURL(new Blob([response.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', fileName);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            toast.error('Failed to download backup file');
+        }
+    };
 
     const fetchBackupHistory = async () => {
+        if (!activeShop?.id) return;
         try {
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const response = await fetch(`${API_BASE_URL}/backup/history?shopId=${activeShop.id}&limit=20`, {
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
+            const { data } = await api.get('/backup/history', {
+                params: { shopId: activeShop.id, limit: 20 }
             });
-
-            const data = await response.json();
             if (data.success) {
                 setBackupHistory(data.backups);
             }
@@ -61,20 +78,10 @@ const BackupExport = () => {
 
         setLoading(true);
         try {
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const response = await fetch(`${API_BASE_URL}/backup/create`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                },
-                body: JSON.stringify({
-                    shopId: activeShop.id,
-                    type: 'FULL_DATABASE'
-                })
+            const { data } = await api.post('/backup/create', {
+                shopId: activeShop.id,
+                type: 'FULL_DATABASE'
             });
-
-            const data = await response.json();
             if (data.success) {
                 toast.success('Backup created successfully!');
                 fetchBackupHistory();
@@ -82,7 +89,7 @@ const BackupExport = () => {
                 toast.error(data.message || 'Failed to create backup');
             }
         } catch (error) {
-            toast.error('Failed to create backup');
+            toast.error(error.response?.data?.message || 'Failed to create backup');
             console.error('Backup error:', error);
         } finally {
             setLoading(false);
@@ -95,31 +102,24 @@ const BackupExport = () => {
             return;
         }
 
-        setExportLoading({ ...exportLoading, inventory: true });
+        setExportLoading(prev => ({ ...prev, inventory: true }));
         try {
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const response = await fetch(`${API_BASE_URL}/backup/export/inventory?shopId=${activeShop.id}`, {
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
+            const { data } = await api.get('/backup/export/inventory', {
+                params: { shopId: activeShop.id }
             });
-
-            const data = await response.json();
             if (data.success) {
                 toast.success('Inventory exported successfully!');
-
-
-                const API_ROOT = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace('/api', '');
-                window.open(`${API_ROOT}${data.file.downloadUrl}`, '_blank');
+                const fileName = data.file?.fileName;
+                if (fileName) await downloadBackupFile(fileName);
                 fetchBackupHistory();
             } else {
                 toast.error(data.message || 'Failed to export inventory');
             }
         } catch (error) {
-            toast.error('Failed to export inventory');
+            toast.error(error.response?.data?.message || 'Failed to export inventory');
             console.error('Export error:', error);
         } finally {
-            setExportLoading({ ...exportLoading, inventory: false });
+            setExportLoading(prev => ({ ...prev, inventory: false }));
         }
     };
 
@@ -129,35 +129,26 @@ const BackupExport = () => {
             return;
         }
 
-        setExportLoading({ ...exportLoading, bills: true });
+        setExportLoading(prev => ({ ...prev, bills: true }));
         try {
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const url = new URL(`${API_BASE_URL}/backup/export/bills`);
-            url.searchParams.append('shopId', activeShop.id);
-            if (dateRange.startDate) url.searchParams.append('startDate', dateRange.startDate);
-            if (dateRange.endDate) url.searchParams.append('endDate', dateRange.endDate);
+            const params = { shopId: activeShop.id };
+            if (dateRange.startDate) params.startDate = dateRange.startDate;
+            if (dateRange.endDate) params.endDate = dateRange.endDate;
 
-            const response = await fetch(url, {
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
-            });
-
-            const data = await response.json();
+            const { data } = await api.get('/backup/export/bills', { params });
             if (data.success) {
                 toast.success('Bills exported successfully!');
-
-                const API_ROOT = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace('/api', '');
-                window.open(`${API_ROOT}${data.file.downloadUrl}`, '_blank');
+                const fileName = data.file?.fileName;
+                if (fileName) await downloadBackupFile(fileName);
                 fetchBackupHistory();
             } else {
                 toast.error(data.message || 'Failed to export bills');
             }
         } catch (error) {
-            toast.error('Failed to export bills');
+            toast.error(error.response?.data?.message || 'Failed to export bills');
             console.error('Export error:', error);
         } finally {
-            setExportLoading({ ...exportLoading, bills: false });
+            setExportLoading(prev => ({ ...prev, bills: false }));
         }
     };
 
@@ -167,35 +158,26 @@ const BackupExport = () => {
             return;
         }
 
-        setExportLoading({ ...exportLoading, reports: true });
+        setExportLoading(prev => ({ ...prev, reports: true }));
         try {
-            const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-            const url = new URL(`${API_BASE_URL}/backup/export/reports`);
-            url.searchParams.append('shopId', activeShop.id);
-            if (dateRange.startDate) url.searchParams.append('startDate', dateRange.startDate);
-            if (dateRange.endDate) url.searchParams.append('endDate', dateRange.endDate);
+            const params = { shopId: activeShop.id };
+            if (dateRange.startDate) params.startDate = dateRange.startDate;
+            if (dateRange.endDate) params.endDate = dateRange.endDate;
 
-            const response = await fetch(url, {
-                headers: {
-                    'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                }
-            });
-
-            const data = await response.json();
+            const { data } = await api.get('/backup/export/reports', { params });
             if (data.success) {
                 toast.success('Reports exported successfully!');
-
-                const API_ROOT = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace('/api', '');
-                window.open(`${API_ROOT}${data.file.downloadUrl}`, '_blank');
+                const fileName = data.file?.fileName;
+                if (fileName) await downloadBackupFile(fileName);
                 fetchBackupHistory();
             } else {
                 toast.error(data.message || 'Failed to export reports');
             }
         } catch (error) {
-            toast.error('Failed to export reports');
+            toast.error(error.response?.data?.message || 'Failed to export reports');
             console.error('Export error:', error);
         } finally {
-            setExportLoading({ ...exportLoading, reports: false });
+            setExportLoading(prev => ({ ...prev, reports: false }));
         }
     };
 
@@ -207,15 +189,7 @@ const BackupExport = () => {
     const handleDeleteConfirm = async () => {
         if (backupToDelete) {
             try {
-                const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-                const response = await fetch(`${API_BASE_URL}/backup/${backupToDelete.id}`, {
-                    method: 'DELETE',
-                    headers: {
-                        'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-                    }
-                });
-
-                const data = await response.json();
+                const { data } = await api.delete(`/backup/${backupToDelete.id}`);
                 if (data.success) {
                     toast.success('Backup deleted successfully');
                     fetchBackupHistory();
@@ -225,7 +199,7 @@ const BackupExport = () => {
                 setDeleteDialogOpen(false);
                 setBackupToDelete(null);
             } catch (error) {
-                toast.error('Failed to delete backup');
+                toast.error(error.response?.data?.message || 'Failed to delete backup');
                 console.error('Delete error:', error);
             }
         }
@@ -496,15 +470,14 @@ const BackupExport = () => {
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="flex items-center gap-2">
                                                     {backup.status === 'COMPLETED' && (
-                                                        <a
-                                                            href={`${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace('/api', '')}/api/backup/download/${backup.fileName}`}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => downloadBackupFile(backup.fileName)}
                                                             className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                                                             title="Download"
                                                         >
                                                             <Download className="w-4 h-4" />
-                                                        </a>
+                                                        </button>
                                                     )}
                                                     <button
                                                         onClick={() => handleDeleteBackup(backup)}

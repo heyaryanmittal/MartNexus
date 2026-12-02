@@ -11,6 +11,9 @@ router.post('/', authenticateToken, async (req, res) => {
     const cPrice = parseFloat(body.costPrice ?? body.cost ?? 0);
     const stockQty = parseFloat(body.stock ?? 0);
     const rLevel = parseFloat(body.reorderLevel ?? body.reorder_level ?? 5);
+    const rawGst = body.gstRate ?? body.gst ?? body.gst_rate;
+    const gstRate = rawGst !== undefined && rawGst !== null && rawGst !== '' ? parseFloat(rawGst) : 18;
+    const userId = req.user.userId || req.user.id;
     try {
         const product = await prisma.product.create({
             data: {
@@ -22,6 +25,7 @@ router.post('/', authenticateToken, async (req, res) => {
                 sellingPrice: sPrice,
                 stock: stockQty,
                 reorderLevel: rLevel,
+                gstRate: Number.isNaN(gstRate) ? 18 : gstRate,
                 sku: body.sku,
                 barcode: body.barcode,
                 description: body.description,
@@ -33,7 +37,7 @@ router.post('/', authenticateToken, async (req, res) => {
             data: {
                 table_name: 'Product',
                 action: 'INSERT',
-                user_id: req.user.userId,
+                user_id: userId,
                 record_id: product.id,
                 new_values: product
             }
@@ -73,10 +77,13 @@ router.get('/', authenticateToken, async (req, res) => {
             select: {
                 id: true,
                 name: true,
+                description: true,
+                quantityType: true,
                 sellingPrice: true,
                 costPrice: true,
                 stock: true,
                 reorderLevel: true,
+                gstRate: true,
                 sku: true,
                 barcode: true,
                 isActive: true,
@@ -104,6 +111,9 @@ router.put('/:id', authenticateToken, async (req, res) => {
     const cPrice = body.costPrice !== undefined ? parseFloat(body.costPrice) : (body.cost !== undefined ? parseFloat(body.cost) : undefined);
     const stockQty = body.stock !== undefined ? parseFloat(body.stock) : undefined;
     const rLevel = body.reorderLevel !== undefined ? parseFloat(body.reorderLevel) : (body.reorder_level !== undefined ? parseFloat(body.reorder_level) : undefined);
+    const rawGst = body.gstRate ?? body.gst ?? body.gst_rate;
+    const gstRate = rawGst !== undefined && rawGst !== null && rawGst !== '' ? parseFloat(rawGst) : undefined;
+    const userId = req.user.userId || req.user.id;
 
     try {
         const existingProduct = await prisma.product.findUnique({ where: { id } });
@@ -119,6 +129,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
                 sellingPrice: sPrice,
                 stock: stockQty,
                 reorderLevel: rLevel,
+                gstRate: gstRate !== undefined && !Number.isNaN(gstRate) ? gstRate : undefined,
                 sku: body.sku,
                 barcode: body.barcode,
                 description: body.description,
@@ -130,7 +141,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
             data: {
                 table_name: 'Product',
                 action: 'UPDATE',
-                user_id: req.user.userId,
+                user_id: userId,
                 record_id: id,
                 old_values: existingProduct,
                 new_values: product

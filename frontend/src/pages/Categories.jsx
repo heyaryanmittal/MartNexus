@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,11 +10,8 @@ export default function Categories() {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
-    const { categories, loading, fetchCategories, deleteCategory } = useCategories();
+    const { categories, loading, deleteCategory } = useCategories();
     const { toast } = useToast();
-    useEffect(() => {
-        fetchCategories();
-    }, []);
     const handleEdit = (categoryId) => {
         setSelectedCategoryId(categoryId);
         setIsFormOpen(true);
@@ -38,7 +35,6 @@ export default function Categories() {
     const handleFormSuccess = () => {
         setIsFormOpen(false);
         setSelectedCategoryId(null);
-        fetchCategories(); 
     };
     const filteredCategories = categories.filter(category => category.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         category.description?.toLowerCase().includes(searchQuery.toLowerCase()));

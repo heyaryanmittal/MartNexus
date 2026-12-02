@@ -369,10 +369,19 @@ async function exportReports(req, res) {
 
 async function getBackupHistory(req, res) {
     const { shopId, type, limit = 20 } = req.query;
+    const userId = req.user.userId || req.user.id;
 
     try {
         const whereClause = {};
-        if (shopId) whereClause.shopId = shopId;
+        if (shopId) {
+            whereClause.shopId = shopId;
+        } else {
+            const userShops = await prisma.shop.findMany({
+                where: { ownerId: userId },
+                select: { id: true }
+            });
+            whereClause.shopId = { in: userShops.map(s => s.id) };
+        }
         if (type) whereClause.type = type;
 
         const backups = await prisma.backup.findMany({
@@ -621,11 +630,15 @@ async function createAutomaticBackup() {
 
 async function sendBackupNotification(success, fileName, errorMessage) {
     try {
-        const transporter = nodemailer.createTransporter({
+        const emailUser = process.env.EMAIL_USER;
+        const emailPass = process.env.EMAIL_PASS || process.env.EMAIL_PASSWORD;
+        if (!emailUser || !emailPass) return;
+
+        const transporter = nodemailer.createTransport({
             service: process.env.EMAIL_SERVICE || 'gmail',
             auth: {
-                user: process.env.EMAIL_USER,
-                pass: process.env.EMAIL_PASSWORD
+                user: emailUser,
+                pass: emailPass
             }
         });
 

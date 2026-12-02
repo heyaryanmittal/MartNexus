@@ -9,7 +9,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useSuppliers } from '@/hooks/useSuppliers';
-import { supabase } from '@/integrations/supabase/client';
 const supplierSchema = z.object({
     name: z.string().min(1, 'Name is required'),
     code: z.string().min(1, 'Code is required').max(10),
@@ -23,7 +22,7 @@ const supplierSchema = z.object({
     is_active: z.boolean(),
 });
 export function SupplierForm({ open, supplierId, onClose, onSuccess }) {
-    const { createSupplier, updateSupplier } = useSuppliers();
+    const { suppliers, createSupplier, updateSupplier } = useSuppliers();
     const isEditing = !!supplierId;
     const form = useForm({
         resolver: zodResolver(supplierSchema),
@@ -42,27 +41,21 @@ export function SupplierForm({ open, supplierId, onClose, onSuccess }) {
     });
     useEffect(() => {
         if (supplierId && open) {
-            supabase
-                .from('suppliers')
-                .select('*')
-                .eq('id', supplierId)
-                .single()
-                .then(({ data }) => {
-                if (data) {
-                    form.reset({
-                        name: data.name,
-                        code: data.code,
-                        contact_person: data.contact_person || '',
-                        email: data.email || '',
-                        phone: data.phone || '',
-                        address: data.address || '',
-                        city: data.city || '',
-                        payment_terms: data.payment_terms || '',
-                        notes: data.notes || '',
-                        is_active: data.is_active,
-                    });
-                }
-            });
+            const data = suppliers.find((s) => s.id === supplierId);
+            if (data) {
+                form.reset({
+                    name: data.name,
+                    code: data.code || '',
+                    contact_person: data.contact_person || '',
+                    email: data.email || '',
+                    phone: data.phone || '',
+                    address: data.address || '',
+                    city: data.city || '',
+                    payment_terms: data.payment_terms || '',
+                    notes: data.notes || '',
+                    is_active: data.is_active ?? true,
+                });
+            }
         }
         else if (!supplierId && open) {
             form.reset({
@@ -78,7 +71,7 @@ export function SupplierForm({ open, supplierId, onClose, onSuccess }) {
                 is_active: true,
             });
         }
-    }, [supplierId, open, form]);
+    }, [supplierId, open, suppliers, form]);
     const onSubmit = async (data) => {
         const supplierData = {
             name: data.name,

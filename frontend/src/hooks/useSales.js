@@ -38,7 +38,9 @@ export function useSales(filters = {}) {
                     productId: item.product_id || item.productId || item.id,
                     quantity: Number(item.quantity),
                     price: Number(item.unit_price || item.price),
-                    taxRate: 18
+                    taxRate: item.gstRate !== undefined && item.gstRate !== null
+                        ? Number(item.gstRate)
+                        : (item.taxRate !== undefined && item.taxRate !== null ? Number(item.taxRate) : 18)
                 }))
             };
             const { data: sale } = await api.post('/billing', payload);

@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Package, ShoppingCart, TrendingUp, AlertTriangle, RefreshCw,
@@ -14,12 +13,6 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { activeShop } = useStore();
   const { data, loading, refreshData } = useDashboard();
-
-  useEffect(() => {
-    if (activeShop?.id) {
-      refreshData();
-    }
-  }, [activeShop?.id, refreshData]);
 
   const handleRefresh = () => {
     if (!activeShop) {

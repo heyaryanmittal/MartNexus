@@ -3,13 +3,18 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger, } from '@/components/ui/alert-dialog';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 export function ProductList({ products, loading, onEdit, onDelete }) {
   
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 12;
-  const totalPages = Math.ceil(products.length / itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(products.length / itemsPerPage));
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(1);
+    }
+  }, [currentPage, totalPages]);
   const paginatedProducts = products.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   if (loading) {
@@ -63,9 +68,14 @@ export function ProductList({ products, loading, onEdit, onDelete }) {
                   {!product.isActive && <span className="text-[10px] bg-red-100 text-red-800 px-1.5 py-0.5 rounded">Inactive</span>}
                 </div>
 
-                <p className="text-xs text-muted-foreground font-mono">
-                  SKU: {product.sku || 'N/A'}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground font-mono">
+                    SKU: {product.sku || 'N/A'}
+                  </p>
+                  <span className="text-[11px] font-medium bg-primary/10 text-primary px-2 py-0.5 rounded">
+                    GST {product.gstRate ?? 18}%
+                  </span>
+                </div>
 
                 {}
                 {product.barcode && (<div className="flex items-center gap-1.5 text-xs text-muted-foreground">

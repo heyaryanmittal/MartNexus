@@ -36,7 +36,10 @@ export function CheckoutModal({ open, onClose, cartItems, subtotal, customer, on
   });
 
   
-  const tax = subtotal * 0.18;
+  const tax = cartItems.reduce((sum, item) => {
+    const rate = item.gstRate !== undefined && item.gstRate !== null ? Number(item.gstRate) : 18;
+    return sum + (item.price * item.quantity * rate) / 100;
+  }, 0);
   const total = subtotal + tax;
   const onSubmit = async (data) => {
     if (cartItems.length === 0)
@@ -49,6 +52,7 @@ export function CheckoutModal({ open, onClose, cartItems, subtotal, customer, on
           productId: item.productId,
           quantity: item.quantity,
           price: item.price,
+          gstRate: item.gstRate !== undefined && item.gstRate !== null ? Number(item.gstRate) : 18,
         })),
         payment_method: data.payment_method,
         notes: data.notes || null,
@@ -114,7 +118,7 @@ export function CheckoutModal({ open, onClose, cartItems, subtotal, customer, on
                 <span>₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-sm font-medium">
-                <span>GST (18%):</span>
+                <span>GST:</span>
                 <span>₹{tax.toFixed(2)}</span>
               </div>
 
