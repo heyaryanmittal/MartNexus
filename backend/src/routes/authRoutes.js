@@ -7,9 +7,27 @@ const prisma = require('../utils/prismaClient');
 
 const router = express.Router();
 
+const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
+
+const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
+
+async function findUserByEmail(email) {
+    const normalized = normalizeEmail(email);
+    if (!normalized) return null;
+    return prisma.user.findFirst({
+        where: {
+            email: {
+                equals: normalized,
+                mode: 'insensitive'
+            }
+        }
+    });
+}
+
 
 router.post('/register', async (req, res) => {
-    const { email, password } = req.body || {};
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
     if (!email || !password) {
         return res.status(400).json({ message: 'Email and password are required' });
     }
@@ -29,33 +47,56 @@ router.post('/register', async (req, res) => {
     }
 
     try {
-        const hashedPassword = await bcrypt.hash(password, 10);
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        const otpExpires = new Date(Date.now() + 10 * 60000); 
-
-        const user = await prisma.user.create({
-            data: {
-                email,
-                password: hashedPassword,
-                otp,
-                otpExpires,
-                isVerified: false
-            }
-        });
-
-        console.log(`User registered: ${email}. OTP: ${otp}`);
-        
-        try {
-            await emailService.sendOTPEmail(email, otp);
-        } catch (emailError) {
-            console.error('Failed to send OTP email during registration:', emailError);
+        const existingUser = await findUserByEmail(email);
+        if (existingUser && existingUser.isVerified) {
+            return res.status(400).json({ message: 'Email already registered. Please sign in.' });
         }
 
-        res.status(201).json({ message: 'User registered. Please verify OTP.' });
+        const hashedPassword = await bcrypt.hash(password, 10);
+        const otp = generateOtp();
+        const otpExpires = new Date(Date.now() + 10 * 60000); 
+
+        if (existingUser) {
+            // Re-issue OTP for unverified accounts instead of stranding them with 400 Email already registered
+            await prisma.user.update({
+                where: { id: existingUser.id },
+                data: {
+                    email,
+                    password: hashedPassword,
+                    otp,
+                    otpExpires,
+                }
+            });
+        } else {
+            await prisma.user.create({
+                data: {
+                    email,
+                    password: hashedPassword,
+                    otp,
+                    otpExpires,
+                    isVerified: false
+                }
+            });
+        }
+
+        const emailResult = await emailService.sendOTPEmail(email, otp);
+        const emailSent = Boolean(emailResult && emailResult.success);
+        if (!emailSent) {
+            console.error('Failed to send OTP email during registration:', emailResult?.error);
+        }
+
+        return res.status(existingUser ? 200 : 201).json({
+            message: emailSent
+                ? 'Verification OTP sent to your email. Please check your inbox and spam folder.'
+                : 'Account created, but we could not deliver the OTP email yet. Please use Resend OTP.',
+            requiresVerification: true,
+            email,
+            emailSent
+        });
     } catch (error) {
         console.error('Registration error:', error);
         if (error.code === 'P2002') {
-            return res.status(400).json({ message: 'Email already registered' });
+            return res.status(400).json({ message: 'Email already registered. Please sign in.' });
         }
         res.status(500).json({ error: error.message, details: 'Database error or configuration issue' });
     }
@@ -63,18 +104,27 @@ router.post('/register', async (req, res) => {
 
 
 router.post('/verify-otp', async (req, res) => {
-    const { email, otp } = req.body || {};
+    const email = normalizeEmail(req.body?.email);
+    const otp = String(req.body?.otp || '').trim();
+    if (!email || !otp) {
+        return res.status(400).json({ message: 'Email and 6-digit OTP are required' });
+    }
+
     try {
-        const user = await prisma.user.findUnique({ where: { email } });
+        const user = await findUserByEmail(email);
         if (!user) return res.status(404).json({ message: 'User not found' });
 
-        if (user.otp !== otp || user.otpExpires < new Date()) {
+        if (user.isVerified) {
+            return res.status(400).json({ message: 'Account is already verified. Please sign in.' });
+        }
+
+        if (!user.otp || user.otp !== otp || !user.otpExpires || new Date(user.otpExpires) < new Date()) {
             return res.status(400).json({ message: 'Invalid or expired OTP' });
         }
 
         const updatedUser = await prisma.user.update({
-            where: { email },
-            data: { isVerified: true, otp: null, otpExpires: null }
+            where: { id: user.id },
+            data: { email, isVerified: true, otp: null, otpExpires: null }
         });
 
         // Generate token for immediate login after verification
@@ -89,7 +139,8 @@ router.post('/verify-otp', async (req, res) => {
             token,
             userId: updatedUser.id,
             name: updatedUser.name || updatedUser.email.split('@')[0],
-            role: updatedUser.role
+            role: updatedUser.role,
+            email: updatedUser.email
         });
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -99,23 +150,31 @@ router.post('/verify-otp', async (req, res) => {
 
 
 router.post('/resend-otp', async (req, res) => {
-    const { email } = req.body || {};
+    const email = normalizeEmail(req.body?.email);
+    if (!email) {
+        return res.status(400).json({ message: 'Email is required' });
+    }
     try {
-        const user = await prisma.user.findUnique({ where: { email } });
+        const user = await findUserByEmail(email);
         if (!user) return res.status(404).json({ message: 'User not found' });
-        if (user.isVerified) return res.status(400).json({ message: 'User already verified' });
+        if (user.isVerified) return res.status(400).json({ message: 'User already verified. Please sign in.' });
 
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = generateOtp();
         const otpExpires = new Date(Date.now() + 10 * 60000); 
 
         await prisma.user.update({
-            where: { email },
-            data: { otp, otpExpires }
+            where: { id: user.id },
+            data: { email, otp, otpExpires }
         });
 
-        await emailService.sendOTPEmail(email, otp);
+        const emailResult = await emailService.sendOTPEmail(email, otp);
+        if (!emailResult || !emailResult.success) {
+            return res.status(502).json({
+                message: 'Failed to send verification email. Please try again shortly.'
+            });
+        }
 
-        res.json({ message: 'New OTP sent to your email.' });
+        res.json({ message: 'New OTP sent to your email. Please check inbox and spam folder.' });
     } catch (error) {
         console.error('Resend OTP error:', error);
         res.status(500).json({ error: error.message });
@@ -124,21 +183,39 @@ router.post('/resend-otp', async (req, res) => {
 
 
 router.post('/login', async (req, res) => {
-    const { email, password } = req.body || {};
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
+    if (!email || !password) {
+        return res.status(400).json({ message: 'Email and password are required' });
+    }
     try {
-        const user = await prisma.user.findUnique({ where: { email } });
+        const user = await findUserByEmail(email);
         if (!user) return res.status(400).json({ message: 'User not found' });
-        if (!user.isVerified) return res.status(400).json({ message: 'User not verified' });
 
         const validPassword = await bcrypt.compare(password, user.password);
         if (!validPassword) return res.status(400).json({ message: 'Invalid credentials' });
+
+        if (!user.isVerified) {
+            const otp = generateOtp();
+            const otpExpires = new Date(Date.now() + 10 * 60000);
+            await prisma.user.update({
+                where: { id: user.id },
+                data: { otp, otpExpires }
+            });
+            await emailService.sendOTPEmail(user.email, otp);
+            return res.status(400).json({
+                message: 'Account not verified. We sent a fresh OTP to your email.',
+                requiresVerification: true,
+                email: user.email
+            });
+        }
 
         const token = jwt.sign(
             { userId: user.id, id: user.id, role: user.role },
             process.env.JWT_SECRET,
             { expiresIn: '24h' }
         );
-        res.json({ token, userId: user.id, name: user.name || user.email.split('@')[0], role: user.role });
+        res.json({ token, userId: user.id, name: user.name || user.email.split('@')[0], role: user.role, email: user.email });
 
     } catch (error) {
         res.status(500).json({ error: error.message });
@@ -222,22 +299,22 @@ router.post('/change-password', require('../middleware/authMiddleware'), async (
 
 
 router.post('/forgot-password', async (req, res) => {
-    const { email } = req.body || {};
+    const email = normalizeEmail(req.body?.email);
     try {
-        const user = await prisma.user.findUnique({ where: { email } });
+        const user = await findUserByEmail(email);
         if (!user) {
             return res.json({ message: 'If an account exists with this email, a reset code has been sent.' });
         }
 
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = generateOtp();
         const resetTokenExpires = new Date(Date.now() + 3600000); // 1 hour
 
         await prisma.user.update({
-            where: { email },
+            where: { id: user.id },
             data: { resetToken: otp, resetTokenExpires }
         });
 
-        await emailService.sendForgotPasswordEmail(email, otp);
+        await emailService.sendForgotPasswordEmail(user.email, otp);
 
         res.json({ message: 'If an account exists with this email, a reset code has been sent.' });
     } catch (error) {
@@ -248,11 +325,13 @@ router.post('/forgot-password', async (req, res) => {
 
 
 router.post('/reset-password', async (req, res) => {
-    const { email, otp, newPassword } = req.body || {};
+    const email = normalizeEmail(req.body?.email);
+    const otp = String(req.body?.otp || '').trim();
+    const newPassword = req.body?.newPassword;
     try {
         const user = await prisma.user.findFirst({
             where: {
-                email: email,
+                email: { equals: email, mode: 'insensitive' },
                 resetToken: otp,
                 resetTokenExpires: { gt: new Date() }
             }

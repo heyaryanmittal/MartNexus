@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -12,7 +12,7 @@ import { LegalModal } from "@/components/LegalModal";
 /* ─────────────────────────────────────────
    Shared Input Field
 ───────────────────────────────────────── */
-function AuthInput({ icon: Icon, type = "text", placeholder, value, onChange, required, disabled, autoComplete, rightEl }) {
+function AuthInput({ icon: Icon, type = "text", placeholder, value, onChange, required, disabled, autoComplete, rightEl, ...rest }) {
   return (
     <div className="auth-input-wrap">
       <Icon size={16} className="auth-input-icon" />
@@ -25,6 +25,7 @@ function AuthInput({ icon: Icon, type = "text", placeholder, value, onChange, re
         disabled={disabled}
         autoComplete={autoComplete}
         className="auth-input"
+        {...rest}
       />
       {rightEl}
     </div>
@@ -63,32 +64,91 @@ function LoginForm({ onSwitchToSignup }) {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Forgot password flow
+  // Forgot password / unverified OTP recovery
   const [fpMode, setFpMode] = useState(false);
   const [fpEmail, setFpEmail] = useState("");
   const [fpOtp, setFpOtp] = useState("");
   const [fpNewPw, setFpNewPw] = useState("");
   const [fpStep, setFpStep] = useState(1); // 1=enter email, 2=enter otp+new pw
+  const [verifyMode, setVerifyMode] = useState(false);
+  const [verifyOtp, setVerifyOtp] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
 
   const navigate = useNavigate();
   const { toast } = useToast();
   const dispatch = useDispatch();
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
   const handleLogin = async (e) => {
     e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
     setLoading(true);
     try {
-      const { data } = await api.post("/auth/login", { email, password });
+      const { data } = await api.post("/auth/login", { email: cleanEmail, password });
       queryClient.clear();
       dispatch(clearShops());
       sessionStorage.removeItem("activeShop");
       localStorage.removeItem("activeShop");
       sessionStorage.setItem("token", data.token);
-      const user = { id: data.userId, email, name: data.name, role: data.role };
+      const user = { id: data.userId, email: data.email || cleanEmail, name: data.name, role: data.role };
       dispatch(setSession({ user, access_token: data.token }));
       navigate("/dashboard");
     } catch (err) {
-      toast({ title: "Login Failed", description: err.response?.data?.message || err.message, variant: "destructive" });
+      const resData = err.response?.data;
+      if (resData?.requiresVerification) {
+        setVerifyMode(true);
+        setResendCooldown(30);
+        toast({
+          title: "Verification Required",
+          description: resData.message || "Please enter the OTP sent to your email."
+        });
+      } else {
+        toast({ title: "Login Failed", description: resData?.message || err.message, variant: "destructive" });
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyPending = async (e) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanOtp = verifyOtp.trim();
+    if (!cleanOtp) return;
+    setLoading(true);
+    try {
+      const { data } = await api.post("/auth/verify-otp", { email: cleanEmail, otp: cleanOtp });
+      queryClient.clear();
+      dispatch(clearShops());
+      sessionStorage.removeItem("activeShop");
+      localStorage.removeItem("activeShop");
+      sessionStorage.setItem("token", data.token);
+      const user = { id: data.userId, email: data.email || cleanEmail, name: data.name, role: data.role };
+      dispatch(setSession({ user, access_token: data.token }));
+      toast({ title: "Verified!", description: "Welcome to MartNexus!" });
+      navigate("/dashboard");
+    } catch (err) {
+      toast({ title: "Verification Failed", description: err.response?.data?.message || err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendPending = async () => {
+    if (resendCooldown > 0 || loading) return;
+    const cleanEmail = email.trim().toLowerCase();
+    setLoading(true);
+    try {
+      const { data } = await api.post("/auth/resend-otp", { email: cleanEmail });
+      setResendCooldown(30);
+      toast({ title: "OTP Sent", description: data.message || "Check your inbox and spam folder." });
+    } catch (err) {
+      toast({ title: "Could Not Resend OTP", description: err.response?.data?.message || err.message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -121,6 +181,37 @@ function LoginForm({ onSwitchToSignup }) {
       setLoading(false);
     }
   };
+
+  /* ── Unverified Account OTP UI ── */
+  if (verifyMode) {
+    return (
+      <div className="auth-form-inner">
+        <button type="button" className="auth-back-btn" onClick={() => { setVerifyMode(false); setVerifyOtp(""); }}>
+          <ArrowLeft size={14} /> Back to login
+        </button>
+        <div className="auth-otp-icon">📬</div>
+        <h2 className="auth-form-title">Verify your email</h2>
+        <p className="auth-form-sub">Enter the 6-digit code sent to <strong>{email.trim().toLowerCase()}</strong> (also check spam/junk)</p>
+
+        <form onSubmit={handleVerifyPending} className="auth-form-fields">
+          <div className="auth-field">
+            <label className="auth-label">Verification Code</label>
+            <AuthInput icon={ShieldCheck} placeholder="6-digit OTP" value={verifyOtp}
+              onChange={e => setVerifyOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} maxLength={6} required disabled={loading} />
+          </div>
+          <button type="submit" className="auth-submit-btn" disabled={loading}>
+            {loading ? <Loader2 size={18} className="spin" /> : "Verify & Sign In →"}
+          </button>
+          <p className="auth-switch-text">
+            Didn&apos;t receive the code?{" "}
+            <button type="button" className="auth-switch-link" onClick={handleResendPending} disabled={resendCooldown > 0 || loading}>
+              {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Resend OTP"}
+            </button>
+          </p>
+        </form>
+      </div>
+    );
+  }
 
   /* ── Forgot Password UI ── */
   if (fpMode) {
@@ -244,6 +335,7 @@ function SignupForm({ onSwitchToLogin }) {
   const [otp, setOtp] = useState("");
   const [showOtp, setShowOtp] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [activeModal, setActiveModal] = useState(null); // "terms" | "privacy" | null
   const { toast } = useToast();
   const dispatch = useDispatch();
@@ -251,6 +343,12 @@ function SignupForm({ onSwitchToLogin }) {
 
   const strength = getPasswordStrength(password);
   const criteria = getPasswordCriteria(password);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
 
   const handleSignup = async (e) => {
     e.preventDefault();
@@ -262,11 +360,18 @@ function SignupForm({ onSwitchToLogin }) {
       });
       return;
     }
+    const cleanEmail = email.trim().toLowerCase();
+    setEmail(cleanEmail);
     setLoading(true);
     try {
-      await api.post("/auth/register", { email, password });
+      const { data } = await api.post("/auth/register", { email: cleanEmail, password });
       setShowOtp(true);
-      toast({ title: "OTP Sent", description: "Check your email for the verification code." });
+      setResendCooldown(30);
+      toast({
+        title: data?.emailSent === false ? "Email Delivery Issue" : "OTP Sent",
+        description: data?.message || "Check your email (and spam folder) for the verification code.",
+        variant: data?.emailSent === false ? "destructive" : "default"
+      });
     } catch (err) {
       toast({ title: "Registration Failed", description: err.response?.data?.message || err.message, variant: "destructive" });
     } finally {
@@ -274,11 +379,32 @@ function SignupForm({ onSwitchToLogin }) {
     }
   };
 
-  const handleVerify = async (e) => {
-    e.preventDefault();
+  const handleResendOtp = async () => {
+    if (resendCooldown > 0 || loading) return;
+    const cleanEmail = email.trim().toLowerCase();
     setLoading(true);
     try {
-      const { data } = await api.post("/auth/verify-otp", { email, otp });
+      const { data } = await api.post("/auth/resend-otp", { email: cleanEmail });
+      setResendCooldown(30);
+      toast({ title: "OTP Resent", description: data.message || "Check your inbox and spam folder." });
+    } catch (err) {
+      toast({ title: "Could Not Resend OTP", description: err.response?.data?.message || err.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerify = async (e) => {
+    e.preventDefault();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanOtp = otp.trim();
+    if (cleanOtp.length !== 6) {
+      toast({ title: "Invalid OTP", description: "Please enter the 6-digit verification code.", variant: "destructive" });
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data } = await api.post("/auth/verify-otp", { email: cleanEmail, otp: cleanOtp });
       
       // Auto-login logic after verification
       queryClient.clear();
@@ -286,7 +412,7 @@ function SignupForm({ onSwitchToLogin }) {
       sessionStorage.removeItem("activeShop");
       localStorage.removeItem("activeShop");
       sessionStorage.setItem("token", data.token);
-      const user = { id: data.userId, email, name: data.name, role: data.role };
+      const user = { id: data.userId, email: data.email || cleanEmail, name: data.name, role: data.role };
       dispatch(setSession({ user, access_token: data.token }));
       
       toast({ title: "Verified!", description: "Welcome to MartNexus!" });
@@ -306,17 +432,23 @@ function SignupForm({ onSwitchToLogin }) {
         </button>
         <div className="auth-otp-icon">📬</div>
         <h2 className="auth-form-title">Check your inbox</h2>
-        <p className="auth-form-sub">We sent a 6-digit code to <strong>{email}</strong></p>
+        <p className="auth-form-sub">We sent a 6-digit code to <strong>{email}</strong> (also check spam/junk)</p>
 
         <form onSubmit={handleVerify} className="auth-form-fields">
           <div className="auth-field">
             <label className="auth-label">Verification Code</label>
             <AuthInput icon={ShieldCheck} placeholder="6-digit OTP" value={otp}
-              onChange={e => setOtp(e.target.value)} maxLength={6} required disabled={loading} />
+              onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} maxLength={6} required disabled={loading} />
           </div>
           <button type="submit" className="auth-submit-btn" disabled={loading}>
             {loading ? <Loader2 size={18} className="spin" /> : "Verify & Activate →"}
           </button>
+          <p className="auth-switch-text">
+            Didn&apos;t receive the code?{" "}
+            <button type="button" className="auth-switch-link" onClick={handleResendOtp} disabled={resendCooldown > 0 || loading}>
+              {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : "Resend OTP"}
+            </button>
+          </p>
         </form>
       </div>
     );

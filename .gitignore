@@ -62,3 +62,6 @@ desktop.ini
 *.temp
 tsconfig.conversion.json
 tsconfig.tsbuildinfo
+
+# Report documents
+*.docx

@@ -15,13 +15,16 @@ class EmailService {
       const emailConfig = {
         host: process.env.EMAIL_HOST || 'smtp.gmail.com',
         port: parseInt(process.env.EMAIL_PORT) || 587,
-        secure: process.env.EMAIL_SECURE === 'true', 
+        secure: process.env.EMAIL_SECURE === 'true',
+        connectionTimeout: 10000,
+        greetingTimeout: 10000,
+        socketTimeout: 15000,
         auth: {
           user: process.env.EMAIL_USER,
           pass: process.env.EMAIL_PASS,
         },
         tls: {
-          rejectUnauthorized: false 
+          rejectUnauthorized: false
         }
       };
 
@@ -35,8 +38,9 @@ class EmailService {
       this.transporter = nodemailer.createTransport(emailConfig);
       this.isConfigured = true;
 
-      
-      this.verifyConnection();
+      if (process.env.VERCEL !== '1') {
+        this.verifyConnection();
+      }
 
       console.log('✅ Email service configured successfully');
     } catch (error) {
@@ -47,15 +51,15 @@ class EmailService {
 
   
   async verifyConnection() {
-    if (!this.isConfigured) return false;
+    if (!this.isConfigured || !this.transporter) return false;
 
     try {
       await this.transporter.verify();
       console.log('✅ Email server connection verified');
       return true;
     } catch (error) {
-      console.error('❌ Email server connection failed:', error.message);
-      this.isConfigured = false;
+      // Do not permanently flip this.isConfigured = false on a transient cold-boot SMTP verify error
+      console.error('❌ Email server connection check failed:', error.message);
       return false;
     }
   }
